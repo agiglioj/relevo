@@ -46,6 +46,8 @@ export interface Contexto {
   persona: { id: string; nombre: string; apellidos: string; entidadId: string } | null;
   unidad: Unidad | null;
   gestiona: boolean;
+  /** Puede cambiar la configuración de la unidad: contratos, reglas, festivos, secuencias. */
+  configura: boolean;
   valida: boolean;
   administra: boolean;
   consentido: boolean;
@@ -78,6 +80,7 @@ export const contexto = cache(async (): Promise<Contexto | null> => {
     persona,
     unidad: null,
     gestiona: false,
+    configura: false,
     valida: false,
     administra: false,
     consentido: false,
@@ -112,12 +115,14 @@ export const contexto = cache(async (): Promise<Contexto | null> => {
     estamentoId: estamento.id,
     estamento: estamento.nombre,
   };
-  const [g, v] = await Promise.all([
+  const [g, v, c] = await Promise.all([
     sb.rpc('puede', { p_capacidad: 'gestionar', p_nodo: nodo.id, p_estamento: estamento.id }),
     sb.rpc('puede', { p_capacidad: 'validar', p_nodo: nodo.id, p_estamento: estamento.id }),
+    sb.rpc('puede', { p_capacidad: 'configurar', p_nodo: nodo.id, p_estamento: estamento.id }),
   ]);
   base.gestiona = g.data === true;
   base.valida = v.data === true;
+  base.configura = c.data === true;
   return base;
 });
 

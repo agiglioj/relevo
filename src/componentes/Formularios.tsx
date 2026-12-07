@@ -290,13 +290,16 @@ export function minutosDeTexto(texto: string): number | null {
 /**
  * El jefe apunta horas en el saldo de una persona (S16, S20): horas que no salen de un turno, como
  * una guardia que se paga con horas de más o las que se dan por otras funciones, con su concepto.
- * Restar sirve para corregir un apunte: el libro de horas no se borra.
+ * Restar sirve para corregir un apunte: el libro de horas no se borra. Pagar como extra saca del
+ * saldo las horas que se pagan en la nómina.
  */
 export function FormApunteHoras({
   personas = [],
   persona: fija,
   hoy,
   errorServidor,
+  enviando = false,
+  inicial = 'sumar',
   onApuntar,
 }: {
   personas?: Array<{ id: string; nombre: string }>;
@@ -306,12 +309,14 @@ export function FormApunteHoras({
   hoy: string;
   /** Lo que devuelve el servidor, por ejemplo un mes ya cerrado. */
   errorServidor?: string;
-  onApuntar?: (v: { personaId: string; fecha: string; minutos: number; concepto: string }) => void;
+  enviando?: boolean;
+  inicial?: 'sumar' | 'restar' | 'pagar';
+  onApuntar?: (v: { personaId: string; fecha: string; minutos: number; concepto: string; tipo: 'ajuste' | 'pago_extra' }) => void;
 }) {
   const [personaId, setPersonaId] = useState(fija?.id ?? '');
   const [fecha, setFecha] = useState(hoy);
   const [cantidad, setCantidad] = useState('');
-  const [sentido, setSentido] = useState<'sumar' | 'restar'>('sumar');
+  const [sentido, setSentido] = useState<'sumar' | 'restar' | 'pagar'>(inicial);
   const [concepto, setConcepto] = useState('');
   const [intentado, setIntentado] = useState(false);
   const [fallos, setFallos] = useState(0);
@@ -337,7 +342,13 @@ export function FormApunteHoras({
           setFallos((n) => n + 1);
           return;
         }
-        onApuntar?.({ personaId, fecha, minutos: sentido === 'sumar' ? minutos : -minutos, concepto: concepto.trim() });
+        onApuntar?.({
+          personaId,
+          fecha,
+          minutos: sentido === 'sumar' ? minutos : -minutos,
+          concepto: concepto.trim(),
+          tipo: sentido === 'pagar' ? 'pago_extra' : 'ajuste',
+        });
       }}
     >
       {errorServidor ? (
@@ -356,13 +367,14 @@ export function FormApunteHoras({
         </SelectField>
       )}
       <SegmentedControl
-        label="Sumar o restar horas"
+        label="Qué apuntas"
         items={[
           { value: 'sumar', label: 'Sumar' },
           { value: 'restar', label: 'Restar' },
+          { value: 'pagar', label: 'Pagar como extra' },
         ]}
         value={sentido}
-        onValueChange={(v) => setSentido(v as 'sumar' | 'restar')}
+        onValueChange={(v) => setSentido(v as 'sumar' | 'restar' | 'pagar')}
       />
       <div className={s.par}>
         <TextField
@@ -385,18 +397,103 @@ export function FormApunteHoras({
         value={concepto}
         onChange={(e) => setConcepto(e.target.value)}
         error={errConcepto}
-        placeholder="Guardia con traslado: se pagan 4 h más."
+        placeholder={sentido === 'pagar' ? 'Pagadas en la nómina de enero.' : 'Guardia con traslado: se pagan 4 h más.'}
       />
       <p className={s.resumen} aria-live="polite">
         {minutos && nombre
-          ? `${sentido === 'sumar' ? 'Suma' : 'Resta'} ${horas(minutos)} ${sentido === 'sumar' ? 'al' : 'del'} saldo de ${nombre}.`
+          ? sentido === 'pagar'
+            ? `Paga ${horas(minutos)} como extra: salen del saldo de ${nombre}.`
+            : `${sentido === 'sumar' ? 'Suma' : 'Resta'} ${horas(minutos)} ${sentido === 'sumar' ? 'al' : 'del'} saldo de ${nombre}.`
           : sentido === 'restar'
             ? 'Restar sirve para corregir un apunte: el libro de horas no se borra.'
-            : ''}
+            : sentido === 'pagar'
+              ? 'Las horas pagadas en la nómina salen del saldo.'
+              : ''}
       </p>
       <div className={s.botones}>
-        <Button type="submit" variant="primary">
-          Apuntar horas
+        <Button type="submit" variant="primary" loading={enviando}>
+          {sentido === 'pagar' ? 'Pagar como extra' : 'Apuntar horas'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export type PeriodoJornada = 'ejercicio' | 'mes' | 'semana';
+
+/** «1.600», «1600», «140» o «37,5» horas a minutos (el punto separa los miles); vacío o mal escrito, null. */
+export function minutosJornada(texto: string): number | null {
+  const v = texto.trim().replace(/\s*h$/i, '').replace(/\.(?=\d{3}(\D|$))/g, '');
+  const m = /^(\d{1,4})(?:[,.](\d{1,2}))?$/.exec(v);
+  if (!m) return null;
+  return Math.round((Number(m[1]) + (m[2] ? Number(`0.${m[2]}`) : 0)) * 60);
+}
+
+/** La jornada de contrato de una persona (S16): horas al año, al mes o a la semana. Es la referencia del saldo, no un tope. */
+export function FormJornada({
+  minutos: inicialMin,
+  periodo: inicialPer,
+  errorServidor,
+  enviando = false,
+  onGuardar,
+}: {
+  minutos: number;
+  periodo: PeriodoJornada;
+  errorServidor?: string;
+  enviando?: boolean;
+  onGuardar?: (v: { minutos: number; periodo: PeriodoJornada }) => void;
+}) {
+  const [cantidad, setCantidad] = useState(inicialMin ? String(Math.round((inicialMin / 60) * 100) / 100).replace('.', ',') : '');
+  const [periodo, setPeriodo] = useState<PeriodoJornada>(inicialPer);
+  const [intentado, setIntentado] = useState(false);
+  const [fallos, setFallos] = useState(0);
+  const formRef = useFocoEnError(fallos);
+  const minutos = minutosJornada(cantidad);
+  const errHoras = intentado && minutos == null ? 'Escribe las horas: por ejemplo, 1.600, 140 o 35.' : undefined;
+  return (
+    <form
+      ref={formRef}
+      className={s.form}
+      noValidate
+      aria-label="Jornada de contrato"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setIntentado(true);
+        if (minutos == null) {
+          setFallos((n) => n + 1);
+          return;
+        }
+        onGuardar?.({ minutos, periodo });
+      }}
+    >
+      {errorServidor ? (
+        <Banner tone="danger" live>
+          {errorServidor}
+        </Banner>
+      ) : null}
+      <SegmentedControl
+        label="Cada cuánto"
+        items={[
+          { value: 'ejercicio', label: 'Al año' },
+          { value: 'mes', label: 'Al mes' },
+          { value: 'semana', label: 'A la semana' },
+        ]}
+        value={periodo}
+        onValueChange={(v) => setPeriodo(v as PeriodoJornada)}
+      />
+      <TextField
+        label="Horas de contrato"
+        required
+        inputMode="decimal"
+        autoComplete="off"
+        value={cantidad}
+        onChange={(e) => setCantidad(e.target.value)}
+        error={errHoras}
+        hint="Es la referencia para el saldo, no un tope. Se reparte por los días del contrato."
+      />
+      <div className={s.botones}>
+        <Button type="submit" variant="primary" loading={enviando}>
+          Guardar jornada
         </Button>
       </div>
     </form>

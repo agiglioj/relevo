@@ -123,3 +123,54 @@ export function textoMovimiento(m: Pick<FilaMovimiento, 'tipo' | 'motivo'>): str
   if (m.tipo === 'realizado' && m.motivo === 'Pase de guardia') return 'Pase de guardia';
   return m.motivo && m.tipo !== 'cambio_hora' ? `${NOMBRE_MOVIMIENTO[m.tipo]}: ${m.motivo}` : NOMBRE_MOVIMIENTO[m.tipo];
 }
+
+/** Un turno de la persona tal como sale de la base, con lo justo para contar horas. */
+export interface TurnoHoras {
+  id: string;
+  inicio: string;
+  fin: string;
+  estado: string;
+  tipo_turno_id: string;
+  turno_origen_id: string | null;
+}
+
+/**
+ * Lo asignado por mes («2026-12») a partir de los turnos de una persona. Un tramo cuenta en el mes
+ * de su turno original y lleva el pase si termina cuando termina el turno.
+ */
+export function asignadasPorMes(
+  turnos: TurnoHoras[],
+  origenes: Map<string, { inicio: string; fin: string }>,
+  pase: PasePorTipo,
+  fechaLocal: (iso: string) => string,
+): Map<string, { asignadas: number; borrador: number }> {
+  const m = new Map<string, { asignadas: number; borrador: number }>();
+  for (const t of turnos) {
+    if (!['borrador', 'publicado', 'realizado'].includes(t.estado)) continue;
+    const origen = t.turno_origen_id ? origenes.get(t.turno_origen_id) : undefined;
+    const clave = fechaLocal(origen?.inicio ?? t.inicio).slice(0, 7);
+    const cierra = !t.turno_origen_id || (origen != null && Date.parse(origen.fin) === Date.parse(t.fin));
+    const min = Math.round((Date.parse(t.fin) - Date.parse(t.inicio)) / 60_000) + (cierra ? (pase.get(t.tipo_turno_id) ?? 0) : 0);
+    const fila = m.get(clave) ?? { asignadas: 0, borrador: 0 };
+    if (t.estado === 'borrador') fila.borrador += min;
+    else fila.asignadas += min;
+    m.set(clave, fila);
+  }
+  return m;
+}
+
+/** Una fila de la vista saldos: lo del libro de horas de una persona en un mes. */
+export interface FilaSaldo {
+  persona_id: string;
+  ejercicio: number;
+  periodo: number;
+  minutos_jornada: number;
+  minutos_aparte: number;
+  realizado: number;
+  cambio_hora: number;
+  saldo_anterior: number;
+  pago_extra: number;
+  ajuste: number;
+}
+
+export const COLUMNAS_SALDO = 'persona_id,ejercicio,periodo,minutos_jornada,minutos_aparte,realizado,cambio_hora,saldo_anterior,pago_extra,ajuste';

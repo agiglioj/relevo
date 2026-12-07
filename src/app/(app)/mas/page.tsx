@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarHeart, CalendarPlus, ChevronRight, FileUp, LogOut, Palette } from 'lucide-react';
+import { CalendarHeart, CalendarPlus, ChevronRight, FileUp, LogOut, Palette, Users } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { contexto, textoUnidad } from '@/lib/datos';
 import s from '../app.module.css';
@@ -47,6 +47,18 @@ export default async function Mas() {
               <ChevronRight aria-hidden="true" />
             </Link>
           </li>
+          {ctx.gestiona ? (
+            <li>
+              <Link className={s.menuItem} href="/equipo">
+                <Users aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Equipo y horas</span>
+                  <span>La ficha de cada persona: jornada, horas del año, apuntes y pagos</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </li>
+          ) : null}
           {ctx.gestiona ? (
             <li>
               <Link className={s.menuItem} href="/cuadrante/importar">
