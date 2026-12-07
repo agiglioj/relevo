@@ -41,6 +41,8 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
     cambios = {
       dia: hoyU >= p && hoyU <= f ? hoyU : p,
       zona: u.zona,
+      nodo: u.nodoId,
+      estamento: u.estamentoId,
       desde: p,
       hasta: f,
       personas: datos.personas
@@ -53,6 +55,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
           const tt = tipoDe.get(t.tipo);
           return {
             puesto: t.puesto,
+            tipo: t.tipo,
             fecha: t.fecha,
             sigla: tt?.sigla ?? '?',
             color: tt?.color ?? 'gris',

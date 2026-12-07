@@ -1,15 +1,17 @@
 'use client';
 
-// Reglas de la unidad (S18): una tarjeta por regla y el formulario para crearla o cambiarla.
+// Reglas de la unidad (S18): una tarjeta por regla, el formulario para crearla o cambiarla y la
+// guardia doble, que dice qué turno deja de hacer falta cuando otro va con una persona más.
 
 import { useState } from 'react';
 import { Scale } from 'lucide-react';
 import { useFocoEnError } from '@/lib/foco';
 import { horas } from '@/lib/formato';
-import { DUREZA, REGLA, type ClaveRegla, type Dureza } from '@/lib/reglas';
+import { clasesDe, DUREZA, REGLA, type ClaveRegla, type Dureza, type FilaDoble } from '@/lib/reglas';
 import { Badge } from './Badge';
 import { Banner, EmptyState } from './Banner';
 import { Button } from './Button';
+import { TurnoDoble, type TipoCobertura } from './Cobertura';
 import { SegmentedControl, Switch } from './Controls';
 import { SelectField, TextField } from './Field';
 import s from './Formularios.module.css';
@@ -18,7 +20,12 @@ import r from './Reglas.module.css';
 export interface ReglaVista {
   id: string;
   clave: ClaveRegla;
+  /** En las de horas. */
   minutos: number;
+  /** En la de compañía: a quién, en qué turno y qué turno deja de hacer falta con la segunda persona. */
+  persona?: string;
+  sigla?: string;
+  doble?: string | null;
   dureza: Dureza;
   compensable: boolean;
   fuente: string | null;
@@ -49,10 +56,17 @@ export function ListaReglas({ reglas, onEditar }: { reglas: ReglaVista[]; onEdit
             </span>
           </div>
           <p className={r.valor}>
-            <span className="num">{horas(x.minutos)}</span>
-            {x.clave === 'descanso_entre_turnos' ? ' de descanso como mínimo' : ' seguidas como máximo'}
+            {x.clave === 'acompanado' ? (
+              `${x.persona ?? 'Alguien'} necesita compañía en la ${x.sigla ?? 'guardia'}`
+            ) : (
+              <>
+                <span className="num">{horas(x.minutos)}</span>
+                {x.clave === 'descanso_entre_turnos' ? ' de descanso como mínimo' : ' seguidas como máximo'}
+              </>
+            )}
             {x.dureza === 'relativa' && x.compensable ? ' · se compensa' : ''}
           </p>
+          {x.doble ? <p className={r.detalle}>{x.doble}</p> : null}
           <p className={r.detalle}>
             {x.donde}
             {x.vigencia ? ` · ${x.vigencia}` : ''}
@@ -74,6 +88,9 @@ export function ListaReglas({ reglas, onEditar }: { reglas: ReglaVista[]; onEdit
 export interface ReglaEditada {
   clave: ClaveRegla;
   minutos: number;
+  /** En la de compañía. */
+  personaId: string;
+  tipoId: string;
   dureza: Dureza;
   compensable: boolean;
   fuente: string;
@@ -87,6 +104,8 @@ export interface ReglaEditada {
 export function FormRegla({
   inicial,
   estamento,
+  equipo,
+  tipos,
   nueva,
   errorServidor,
   enviando = false,
@@ -95,6 +114,9 @@ export function FormRegla({
   inicial: ReglaEditada;
   /** «Medicina» */
   estamento: string;
+  /** Para la de compañía. */
+  equipo: Array<{ id: string; nombre: string }>;
+  tipos: Array<{ id: string; sigla: string; nombre: string }>;
   nueva: boolean;
   errorServidor?: string;
   enviando?: boolean;
@@ -105,8 +127,11 @@ export function FormRegla({
   const [intentado, setIntentado] = useState(false);
   const [fallos, setFallos] = useState(0);
   const formRef = useFocoEnError(fallos);
+  const deHoras = REGLA[v.clave].horas;
   const valor = /^\d{1,3}([,.]\d{1,2})?$/.test(texto.trim()) ? Math.round(Number(texto.trim().replace(',', '.')) * 60) : null;
-  const errValor = intentado && !valor ? `Escribe las horas: por ejemplo, ${REGLA[v.clave].ejemplo}.` : undefined;
+  const errValor = intentado && deHoras && !valor ? `Escribe las horas: por ejemplo, ${deHoras.ejemplo}.` : undefined;
+  const errPersona = intentado && !deHoras && !v.personaId ? 'Elige a la persona.' : undefined;
+  const errTipo = intentado && !deHoras && !v.tipoId ? 'Elige el turno.' : undefined;
   const errFechas = v.desde && v.hasta && v.hasta < v.desde ? 'La fecha final no puede ser anterior a la inicial.' : undefined;
   return (
     <form
@@ -117,11 +142,11 @@ export function FormRegla({
       onSubmit={(e) => {
         e.preventDefault();
         setIntentado(true);
-        if (!valor || errFechas) {
+        if ((deHoras ? !valor : !v.personaId || !v.tipoId) || errFechas) {
           setFallos((n) => n + 1);
           return;
         }
-        onGuardar?.({ ...v, minutos: valor, fuente: v.fuente.trim() });
+        onGuardar?.({ ...v, minutos: deHoras ? valor! : 0, fuente: v.fuente.trim() });
       }}
     >
       {errorServidor ? (
@@ -136,7 +161,28 @@ export function FormRegla({
           </option>
         ))}
       </SelectField>
-      <TextField label={REGLA[v.clave].valor} required inputMode="decimal" autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} error={errValor} />
+      {deHoras ? (
+        <TextField label={deHoras.valor} required inputMode="decimal" autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} error={errValor} />
+      ) : (
+        <div className={s.par}>
+          <SelectField label="Persona" required value={v.personaId} onChange={(e) => setV({ ...v, personaId: e.target.value })} error={errPersona}>
+            <option value="">Elige a la persona</option>
+            {equipo.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label="Turno" required value={v.tipoId} onChange={(e) => setV({ ...v, tipoId: e.target.value })} error={errTipo}>
+            <option value="">Elige el turno</option>
+            {tipos.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.sigla} · {t.nombre}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
       <SegmentedControl
         label="Qué hace si se incumple"
         items={(Object.keys(DUREZA) as Dureza[]).map((d) => ({ value: d, label: DUREZA[d].nombre }))}
@@ -157,11 +203,109 @@ export function FormRegla({
         <TextField label="Vale desde (opcional)" type="date" value={v.desde} onChange={(e) => setV({ ...v, desde: e.target.value })} />
         <TextField label="Hasta (opcional)" type="date" value={v.hasta} onChange={(e) => setV({ ...v, hasta: e.target.value })} error={errFechas} />
       </div>
-      <Switch label={`Para todos los estamentos, no solo ${estamento}`} checked={v.todos} onCheckedChange={(c) => setV({ ...v, todos: c })} />
+      {deHoras ? <Switch label={`Para todos los estamentos, no solo ${estamento}`} checked={v.todos} onCheckedChange={(c) => setV({ ...v, todos: c })} /> : null}
       {!nueva ? <Switch label="Activa" description={v.activa ? undefined : 'Desactivada, no se evalúa.'} checked={v.activa} onCheckedChange={(c) => setV({ ...v, activa: c })} /> : null}
       <div className={s.botones}>
         <Button type="submit" variant="primary" loading={enviando}>
           {nueva ? 'Crear la regla' : 'Guardar'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * La guardia doble de la unidad: en cada clase de día, el turno que puede ir con una persona más y
+ * el turno cuyo lugar ocupa esa persona. Sale de la cobertura vigente.
+ */
+export function GuardiaDoble({ filas, sigla, onCambiar }: { filas: FilaDoble[]; sigla: (id: string) => string; onCambiar?: () => void }) {
+  if (!filas.length) return <p className={r.detalle}>La unidad aún no tiene definida su cobertura.</p>;
+  return (
+    <div className={r.tarjeta}>
+      <ul className={r.clases}>
+        {clasesDe(filas).map(({ clase, titulo }) => {
+          const f = filas.find((x) => x.clase === clase && x.reemplaza);
+          return (
+            <li key={clase ?? '*'} className={r.valor}>
+              <span className={r.nombre}>{titulo}:</span>{' '}
+              {f?.reemplaza ? `con dos en la ${sigla(f.tipo)}, la segunda persona ocupa el lugar del ${sigla(f.reemplaza)}.` : 'ningún turno ocupa el lugar de otro.'}
+            </li>
+          );
+        })}
+      </ul>
+      {onCambiar ? (
+        <div>
+          <Button size="sm" variant="secondary" onClick={onCambiar}>
+            Cambiar
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Cambia la guardia doble de cada clase de día. Lo demás de la cobertura no se toca. */
+export function FormGuardiaDoble({
+  filas,
+  tipos,
+  enviando = false,
+  errorServidor,
+  onGuardar,
+}: {
+  filas: FilaDoble[];
+  tipos: TipoCobertura[];
+  enviando?: boolean;
+  errorServidor?: string;
+  onGuardar?: (filas: FilaDoble[]) => void;
+}) {
+  const clases = clasesDe(filas);
+  const clave = (c: FilaDoble['clase']) => c ?? '*';
+  const [valores, setValores] = useState<Record<string, { tipo: string; reemplaza: string } | null>>(() =>
+    Object.fromEntries(
+      clases.map(({ clase }) => {
+        const f = filas.find((x) => x.clase === clase && x.reemplaza);
+        return [clave(clase), f?.reemplaza ? { tipo: f.tipo, reemplaza: f.reemplaza } : null];
+      }),
+    ),
+  );
+  return (
+    <form
+      className={s.form}
+      noValidate
+      aria-label="Cambiar la guardia doble"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onGuardar?.(
+          filas.map((f) => {
+            const d = valores[clave(f.clase)];
+            return { ...f, reemplaza: d && d.tipo === f.tipo ? d.reemplaza : null };
+          }),
+        );
+      }}
+    >
+      {errorServidor ? (
+        <Banner tone="danger" live>
+          {errorServidor}
+        </Banner>
+      ) : null}
+      <p className={s.resumen}>La segunda persona de ese turno no sale como de más y ese día el otro turno no hace falta. Vale desde hoy; lo de antes queda como historia.</p>
+      {clases.map(({ clase, titulo, cuando }) => {
+        const deClase = filas.filter((f) => f.clase === clase);
+        return (
+          <TurnoDoble
+            key={clave(clase)}
+            titulo={titulo}
+            cuando={cuando}
+            tipos={tipos.filter((t) => deClase.some((f) => f.tipo === t.id))}
+            personas={Object.fromEntries(deClase.map((f) => [f.tipo, f.requeridas]))}
+            valor={valores[clave(clase)] ?? null}
+            onChange={(v) => setValores((prev) => ({ ...prev, [clave(clase)]: v }))}
+          />
+        );
+      })}
+      <div className={s.botones}>
+        <Button type="submit" variant="primary" loading={enviando}>
+          Guardar
         </Button>
       </div>
     </form>

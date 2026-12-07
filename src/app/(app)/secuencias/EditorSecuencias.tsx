@@ -1,10 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+// Secuencias de guardia (S19): plantillas que se tocan para añadir, las secuencias rotativas, las
+// especiales (diagonales sin fin de semana, un día fijo a la semana, días fijos del mes), quién sigue
+// cada secuencia y la generación del cuadrante en borrador: primero lo fijo, después lo que rota.
+
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarCog, ChevronRight, Pin, Plus, Repeat, Trash2 } from 'lucide-react';
-import { Banner, EmptyState } from '@/componentes/Banner';
+import { ArrowDownLeft, CalendarCheck, CalendarCog, CalendarDays, ChevronRight, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Banner } from '@/componentes/Banner';
 import { Button, IconButton } from '@/componentes/Button';
 import { Dialog } from '@/componentes/Dialog';
 import { SelectField, TextField } from '@/componentes/Field';
@@ -19,6 +23,8 @@ export interface CicloVista {
   id: string;
   nombre: string;
   pasos: Array<string | null>;
+  /** Si se hace el fin de semana; si no, lo que cae en sábado o domingo queda vacante. */
+  finDeSemana: boolean;
 }
 
 export interface RotacionVista {
@@ -30,13 +36,6 @@ export interface RotacionVista {
   hasta: string | null;
 }
 
-function mensaje(texto: string): string {
-  if (/rotaciones_sin_solape/.test(texto)) return 'Esa persona ya sigue otra secuencia en esas fechas: termina la otra antes.';
-  if (/duplicate key|unique/i.test(texto)) return 'Ya hay una secuencia con ese nombre.';
-  if (/row-level security/i.test(texto)) return 'No tienes permiso para cambiar esto.';
-  return texto;
-}
-
 interface Omitido {
   fecha: string;
   persona: string;
@@ -44,9 +43,22 @@ interface Omitido {
   motivo: string;
 }
 
+type InicialCiclo = { nombre: string; pasos: Array<string | null>; finDeSemana: boolean };
+
+type Plantilla =
+  | { clave: string; tipo: 'ciclo'; titulo: string; texto: string; icono: ReactNode; inicial: InicialCiclo }
+  | { clave: string; tipo: 'fijo'; titulo: string; texto: string; icono: ReactNode; modo: 'semana' | 'mes' };
+
+function mensaje(texto: string): string {
+  if (/rotaciones_sin_solape/.test(texto)) return 'Esa persona ya sigue otra secuencia en esas fechas: termina la otra antes.';
+  if (/duplicate key|unique/i.test(texto)) return 'Ya hay una secuencia con ese nombre.';
+  if (/row-level security/i.test(texto)) return 'No tienes permiso para cambiar esto.';
+  return texto;
+}
+
 export function EditorSecuencias(p: {
   tipos: TipoPaso[];
-  /** Los tipos con su horario, para los turnos fijos. */
+  /** Los tipos con su horario, para los turnos fijos y las plantillas. */
   tiposFijo: TipoFijo[];
   ciclos: CicloVista[];
   rotaciones: RotacionVista[];
@@ -62,9 +74,12 @@ export function EditorSecuencias(p: {
   const router = useRouter();
   const sb = clienteNavegador();
   const [abierto, setAbierto] = useState<'' | 'ciclo' | 'rotacion' | 'fijo'>('');
-  const [fijo, setFijo] = useState<FijoVista | null>(null);
-  const [omitidos, setOmitidos] = useState<Omitido[]>([]);
   const [ciclo, setCiclo] = useState<CicloVista | null>(null);
+  const [inicialCiclo, setInicialCiclo] = useState<InicialCiclo>({ nombre: '', pasos: [], finDeSemana: true });
+  const [tituloCiclo, setTituloCiclo] = useState('Nueva secuencia');
+  const [fijo, setFijo] = useState<FijoVista | null>(null);
+  const [modoFijo, setModoFijo] = useState<'semana' | 'mes'>('semana');
+  const [omitidos, setOmitidos] = useState<Omitido[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const [hecho, setHecho] = useState('');
@@ -73,15 +88,90 @@ export function EditorSecuencias(p: {
   const [generado, setGenerado] = useState<string>('');
   const nombre = (id: string) => p.equipo.find((x) => x.id === id)?.nombre ?? 'Alguien';
   const nombreCiclo = (id: string) => p.ciclos.find((x) => x.id === id)?.nombre ?? 'una secuencia';
+  const tipoDe = (id: string) => p.tiposFijo.find((t) => t.id === id);
+  const g24 = p.tiposFijo.find((t) => t.minutos === 1440)?.id ?? p.tipos[0]?.id ?? null;
+  const d12 = p.tiposFijo.find((t) => t.minutos === 720)?.id ?? p.tipos[0]?.id ?? null;
+  const libres = (n: number) => Array.from({ length: n }, () => null);
 
-  function abrir(que: 'ciclo' | 'rotacion' | 'fijo', c: CicloVista | null = null, f: FijoVista | null = null) {
+  const plantillas: Plantilla[] = [
+    ...(p.configura
+      ? ([
+          {
+            clave: 'g3',
+            tipo: 'ciclo',
+            titulo: 'Guardia cada 3 días',
+            texto: 'Rotativa: la guardia y dos días libres.',
+            icono: <Repeat aria-hidden="true" />,
+            inicial: { nombre: 'Guardia cada 3 días', pasos: [g24, ...libres(2)], finDeSemana: true },
+          },
+          {
+            clave: 'g6',
+            tipo: 'ciclo',
+            titulo: 'Guardia cada 6 días',
+            texto: 'Rotativa: cada semana cae un día antes, en diagonal hacia atrás.',
+            icono: <Repeat aria-hidden="true" />,
+            inicial: { nombre: 'Guardia cada 6 días', pasos: [g24, ...libres(5)], finDeSemana: true },
+          },
+          {
+            clave: 'd12',
+            tipo: 'ciclo',
+            titulo: 'Diagonal de 12 h sin fines de semana',
+            texto: 'Especial: el D12 cada 6 días; lo que cae en sábado o domingo queda vacante.',
+            icono: <ArrowDownLeft aria-hidden="true" />,
+            inicial: { nombre: 'Diagonal del D12', pasos: [d12, ...libres(5)], finDeSemana: false },
+          },
+        ] satisfies Plantilla[])
+      : []),
+    {
+      clave: 'semana',
+      tipo: 'fijo',
+      titulo: 'Un día fijo a la semana',
+      texto: 'Especial: por ejemplo, todos los martes la tarde y la noche.',
+      icono: <CalendarDays aria-hidden="true" />,
+      modo: 'semana',
+    },
+    {
+      clave: 'mes',
+      tipo: 'fijo',
+      titulo: 'Días fijos del mes',
+      texto: 'Especial: el 1.º y el 2.º domingo, o el último sábado de cada mes.',
+      icono: <CalendarCheck aria-hidden="true" />,
+      modo: 'mes',
+    },
+    ...(p.configura
+      ? ([
+          {
+            clave: 'blanco',
+            tipo: 'ciclo',
+            titulo: 'Secuencia en blanco',
+            texto: 'Rotativa: eliges tú los días, uno a uno.',
+            icono: <Plus aria-hidden="true" />,
+            inicial: { nombre: '', pasos: [], finDeSemana: true },
+          },
+        ] satisfies Plantilla[])
+      : []),
+  ];
+
+  function limpiar() {
     setError('');
     setHecho('');
     setGenerado('');
     setOmitidos([]);
+  }
+
+  function abrirCiclo(c: CicloVista | null, inicial?: InicialCiclo, titulo?: string) {
+    limpiar();
     setCiclo(c);
+    setInicialCiclo(c ? { nombre: c.nombre, pasos: c.pasos, finDeSemana: c.finDeSemana } : (inicial ?? { nombre: '', pasos: [], finDeSemana: true }));
+    setTituloCiclo(c ? 'Cambiar la secuencia' : (titulo ?? 'Nueva secuencia'));
+    setAbierto('ciclo');
+  }
+
+  function abrirFijo(f: FijoVista | null, modo: 'semana' | 'mes') {
+    limpiar();
     setFijo(f);
-    setAbierto(que);
+    setModoFijo(modo);
+    setAbierto('fijo');
   }
 
   async function guardarFijo(v: FijoGuardado) {
@@ -109,7 +199,7 @@ export function EditorSecuencias(p: {
       return;
     }
     setAbierto('');
-    setHecho(`Turno fijo de ${nombre(v.personaId)} guardado. Entra en el cuadrante al generar los borradores.`);
+    setHecho(`Secuencia especial de ${nombre(v.personaId)} guardada. Entra en el cuadrante al generar los borradores, antes que las rotativas.`);
     router.refresh();
   }
 
@@ -123,23 +213,26 @@ export function EditorSecuencias(p: {
       return;
     }
     setAbierto('');
-    setHecho(`Turno fijo de ${nombre(f.personaId)} quitado. Lo que ya estaba en el cuadrante sigue ahí.`);
+    setHecho(`Secuencia especial de ${nombre(f.personaId)} quitada. Lo que ya estaba en el cuadrante sigue ahí.`);
     router.refresh();
   }
 
-  const tipoDe = (id: string) => p.tiposFijo.find((t) => t.id === id);
   const textoFijo = (f: FijoVista) => {
     const t = tipoDe(f.tipoId);
     const parte = parteFijo(f, t);
     return `${cuandoFijo(f)} · ${t?.sigla ?? 'Turno'}${parte ? `, ${parte}` : ''}`;
   };
 
-  async function guardarCiclo(v: { nombre: string; pasos: Array<string | null> }) {
+  async function guardarCiclo(v: { nombre: string; pasos: Array<string | null>; finDeSemana: boolean }) {
     setEnviando(true);
     setError('');
     let id = ciclo?.id;
     if (!id) {
-      const { data, error: err } = await sb.from('ciclos').insert({ entidad_id: p.entidad, nodo_id: p.nodo, estamento_id: p.estamento, nombre: v.nombre }).select('id').single();
+      const { data, error: err } = await sb
+        .from('ciclos')
+        .insert({ entidad_id: p.entidad, nodo_id: p.nodo, estamento_id: p.estamento, nombre: v.nombre, fin_de_semana: v.finDeSemana })
+        .select('id')
+        .single();
       if (err || !data) {
         setEnviando(false);
         setError(mensaje(err?.message ?? 'No se pudo crear.'));
@@ -147,7 +240,7 @@ export function EditorSecuencias(p: {
       }
       id = data.id as string;
     } else {
-      const { error: e1 } = await sb.from('ciclos').update({ nombre: v.nombre }).eq('id', id);
+      const { error: e1 } = await sb.from('ciclos').update({ nombre: v.nombre, fin_de_semana: v.finDeSemana }).eq('id', id);
       const { error: e2 } = e1 ? { error: e1 } : await sb.from('pasos').delete().eq('ciclo_id', id);
       if (e1 || e2) {
         setEnviando(false);
@@ -162,7 +255,7 @@ export function EditorSecuencias(p: {
       return;
     }
     setAbierto('');
-    setHecho('Secuencia guardada.');
+    setHecho(`Secuencia «${v.nombre}» guardada. Asígnala a quien la sigue.`);
     router.refresh();
   }
 
@@ -195,8 +288,7 @@ export function EditorSecuencias(p: {
   }
 
   async function quitarRotacion(id: string) {
-    setError('');
-    setHecho('');
+    limpiar();
     const { error: err } = await sb.from('rotaciones').delete().eq('id', id);
     if (err) {
       setError(mensaje(err.message));
@@ -207,10 +299,7 @@ export function EditorSecuencias(p: {
 
   async function generar() {
     setEnviando(true);
-    setError('');
-    setHecho('');
-    setGenerado('');
-    setOmitidos([]);
+    limpiar();
     const { data, error: err } = await sb.rpc('generar_cuadrante', { p_nodo: p.nodo, p_estamento: p.estamento, p_desde: gen.desde, p_hasta: gen.hasta });
     setEnviando(false);
     if (err) {
@@ -225,11 +314,59 @@ export function EditorSecuencias(p: {
     setGenerado(
       n === 0
         ? 'No quedaba ningún hueco que rellenar en esas fechas.'
-        : `Se pusieron ${turnos(n)} en borrador: ${turnos(deFijos)} fijos y ${turnos(deSecuencias)} de las secuencias. Revísalos en el cuadrante y publícalos cuando estén bien.`,
+        : `Se pusieron ${turnos(n)} en borrador: ${turnos(deFijos)} de los días fijos y ${turnos(deSecuencias)} de las que rotan. Revísalos en el cuadrante y publícalos cuando estén bien.`,
     );
     setOmitidos(r.fijos?.omitidos ?? []);
     router.refresh();
   }
+
+  const quienSigue = (c: CicloVista) => {
+    const r = p.rotaciones.filter((x) => x.cicloId === c.id);
+    return r.length ? `La sigue${r.length > 1 ? 'n' : ''} ${r.map((x) => nombre(x.personaId)).join(', ')}.` : 'Nadie la sigue todavía.';
+  };
+
+  const tarjetaCiclo = (c: CicloVista) => (
+    <li key={c.id} className={s.tarjeta}>
+      <div className={s.navMes}>
+        <strong>{c.nombre}</strong>
+        {p.configura ? (
+          <Button size="sm" variant="ghost" onClick={() => abrirCiclo(c)}>
+            Cambiar
+          </Button>
+        ) : null}
+      </div>
+      <PasosSecuencia pasos={c.pasos} tipos={p.tipos} />
+      <p className={s.suave}>
+        Se repite cada {c.pasos.length === 1 ? 'día' : `${c.pasos.length} días`}
+        {c.finDeSemana ? '' : '; lo que cae en sábado o domingo queda vacante'}. {quienSigue(c)}
+      </p>
+    </li>
+  );
+
+  const tarjetaFijo = (f: FijoVista) => (
+    <li key={f.id}>
+      <button
+        type="button"
+        className={`${s.tarjeta} ${s.tarjetaBoton}`}
+        onClick={() => abrirFijo(f, f.semanas ? 'mes' : 'semana')}
+        aria-label={`Abrir la secuencia especial de ${nombre(f.personaId)}: ${textoFijo(f)}`}
+      >
+        <strong>{nombre(f.personaId)}</strong>
+        <span>{textoFijo(f)}</span>
+        <span className={s.suave}>
+          Prioridad {f.prioridad} · desde el {fechaConAnio(f.desde)}
+          {f.hasta ? ` hasta el ${fechaConAnio(f.hasta)}` : ''}
+          {f.nota ? ` · ${f.nota}` : ''}
+        </span>
+        <ChevronRight className={s.chevron} aria-hidden="true" />
+      </button>
+    </li>
+  );
+
+  const rotativas = p.ciclos.filter((c) => c.finDeSemana);
+  const diagonales = p.ciclos.filter((c) => !c.finDeSemana);
+  const porSemana = p.fijos.filter((f) => !f.semanas);
+  const porMes = p.fijos.filter((f) => f.semanas);
 
   return (
     <>
@@ -244,48 +381,57 @@ export function EditorSecuencias(p: {
         </Banner>
       ) : null}
 
-      <section className={s.seccion} aria-labelledby="sec">
-        <div className={s.navMes}>
-          <h2 id="sec" className={s.tituloSeccion}>
-            Secuencias
-          </h2>
-          {p.configura ? (
-            <Button size="sm" variant="secondary" icon={<Plus aria-hidden="true" />} onClick={() => abrir('ciclo')}>
-              Nueva
-            </Button>
-          ) : null}
-        </div>
-        {p.ciclos.length ? (
-          <ul className={s.lista}>
-            {p.ciclos.map((c) => (
-              <li key={c.id} className={s.tarjeta}>
-                <div className={s.navMes}>
-                  <strong>{c.nombre}</strong>
-                  {p.configura ? (
-                    <Button size="sm" variant="ghost" onClick={() => abrir('ciclo', c)}>
-                      Cambiar
-                    </Button>
-                  ) : null}
-                </div>
-                <PasosSecuencia pasos={c.pasos} tipos={p.tipos} />
-                <p className={s.suave}>Se repite cada {c.pasos.length === 1 ? 'día' : `${c.pasos.length} días`}.</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={<Repeat />} title="Aún no hay secuencias">
-            {p.configura ? 'Crea la primera: por ejemplo, una guardia y dos días libres.' : 'Las crea quien configura la unidad.'}
-          </EmptyState>
-        )}
+      <section className={s.seccion} aria-labelledby="pla">
+        <h2 id="pla" className={s.tituloSeccion}>
+          Añadir
+        </h2>
+        <ul className={s.plantillas} aria-label="Plantillas">
+          {plantillas.map((pl) => (
+            <li key={pl.clave}>
+              <button
+                type="button"
+                className={s.plantilla}
+                onClick={() => (pl.tipo === 'ciclo' ? abrirCiclo(null, pl.inicial, pl.titulo) : abrirFijo(null, pl.modo))}
+              >
+                <span className={s.plantillaIcono}>{pl.icono}</span>
+                <span className={s.plantillaTexto}>
+                  <strong>{pl.titulo}</strong>
+                  <span className={s.suave}>{pl.texto}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!p.configura ? <p className={s.suave}>Las secuencias que rotan las crea quien configura la unidad.</p> : null}
+      </section>
+
+      <section className={s.seccion} aria-labelledby="rotat">
+        <h2 id="rotat" className={s.tituloSeccion}>
+          Secuencias rotativas
+        </h2>
+        {rotativas.length ? <ul className={s.lista}>{rotativas.map(tarjetaCiclo)}</ul> : <p className={s.suave}>Ninguna todavía: añade una desde las plantillas.</p>}
+      </section>
+
+      <section className={s.seccion} aria-labelledby="espec">
+        <h2 id="espec" className={s.tituloSeccion}>
+          Secuencias especiales
+        </h2>
+        <p className={s.suave}>Lo de un día fijo va antes que lo que rota: si los dos caen en la misma guardia, se la queda el día fijo.</p>
+        <h3 className={s.subtitulo}>Diagonales sin fines de semana</h3>
+        {diagonales.length ? <ul className={s.lista}>{diagonales.map(tarjetaCiclo)}</ul> : <p className={s.suave}>Ninguna.</p>}
+        <h3 className={s.subtitulo}>Un día fijo a la semana</h3>
+        {porSemana.length ? <ul className={s.lista}>{porSemana.map(tarjetaFijo)}</ul> : <p className={s.suave}>Ninguno.</p>}
+        <h3 className={s.subtitulo}>Días fijos del mes</h3>
+        {porMes.length ? <ul className={s.lista}>{porMes.map(tarjetaFijo)}</ul> : <p className={s.suave}>Ninguno.</p>}
       </section>
 
       <section className={s.seccion} aria-labelledby="rot">
         <div className={s.navMes}>
           <h2 id="rot" className={s.tituloSeccion}>
-            Quién sigue cada una
+            Quién sigue cada secuencia
           </h2>
           {p.ciclos.length ? (
-            <Button size="sm" variant="secondary" icon={<Plus aria-hidden="true" />} onClick={() => abrir('rotacion')}>
+            <Button size="sm" variant="secondary" icon={<Plus aria-hidden="true" />} onClick={() => (limpiar(), setAbierto('rotacion'))}>
               Asignar
             </Button>
           ) : null}
@@ -310,44 +456,7 @@ export function EditorSecuencias(p: {
             ))}
           </ul>
         ) : (
-          <p className={s.suave}>Nadie sigue todavía una secuencia.</p>
-        )}
-      </section>
-
-      <section className={s.seccion} aria-labelledby="fij">
-        <div className={s.navMes}>
-          <h2 id="fij" className={s.tituloSeccion}>
-            Turnos fijos
-          </h2>
-          <Button size="sm" variant="secondary" icon={<Plus aria-hidden="true" />} onClick={() => abrir('fijo')}>
-            Añadir
-          </Button>
-        </div>
-        <p className={s.suave}>
-          Lo que alguien hace siempre que se da un día: todos los martes la tarde y la noche de la guardia, el último sábado de cada mes, o el primer y el segundo
-          domingo con la preguardia del sábado. Van antes que las secuencias.
-        </p>
-        {p.fijos.length ? (
-          <ul className={s.lista}>
-            {p.fijos.map((f) => (
-              <li key={f.id}>
-                <button type="button" className={`${s.tarjeta} ${s.tarjetaBoton}`} onClick={() => abrir('fijo', null, f)} aria-label={`Abrir el turno fijo de ${nombre(f.personaId)}: ${textoFijo(f)}`}>
-                  <strong>{nombre(f.personaId)}</strong>
-                  <span>{textoFijo(f)}</span>
-                  <span className={s.suave}>
-                    Prioridad {f.prioridad} · desde el {fechaConAnio(f.desde)}
-                    {f.hasta ? ` hasta el ${fechaConAnio(f.hasta)}` : ''}
-                    {f.nota ? ` · ${f.nota}` : ''}
-                  </span>
-                  <ChevronRight className={s.chevron} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={<Pin />} title="Sin turnos fijos">
-            Añade los de quien tiene un régimen propio, como todos los martes o el último sábado de cada mes.
-          </EmptyState>
+          <p className={s.suave}>Nadie sigue todavía una secuencia rotativa ni una diagonal.</p>
         )}
       </section>
 
@@ -356,8 +465,8 @@ export function EditorSecuencias(p: {
           Generar el cuadrante
         </h2>
         <p className={s.suave}>
-          Pone en borrador, día a día, primero los turnos fijos y después los que tocan según las secuencias, solo donde falta gente para la cobertura y nunca
-          encima de otro turno de la misma persona ni en sus ausencias aprobadas.
+          Pone en borrador, día a día, primero los días fijos (por prioridad) y después lo que rota, solo donde falta gente para la cobertura y nunca encima de otro
+          turno de la misma persona ni en sus ausencias aprobadas.
         </p>
         <div className={s.acciones}>
           <TextField label="Desde" type="date" value={gen.desde} onChange={(e) => setGen({ ...gen, desde: e.target.value })} />
@@ -377,7 +486,7 @@ export function EditorSecuencias(p: {
         {omitidos.length ? (
           <section className={s.tarjeta} aria-labelledby="omitidos">
             <h3 id="omitidos" className={s.tituloSeccion}>
-              {omitidos.length === 1 ? 'Un turno fijo no se puso' : `${omitidos.length} turnos fijos no se pusieron`}
+              {omitidos.length === 1 ? 'Un día fijo no se puso' : `${omitidos.length} días fijos no se pusieron`}
             </h3>
             <ul className={s.lista}>
               {omitidos.slice(0, 20).map((o, i) => (
@@ -391,21 +500,27 @@ export function EditorSecuencias(p: {
         ) : null}
       </section>
 
-      <Dialog open={abierto === 'ciclo'} onOpenChange={(v) => !v && setAbierto('')} title={ciclo ? 'Cambiar la secuencia' : 'Nueva secuencia'} kind="sheet">
+      <Dialog open={abierto === 'ciclo'} onOpenChange={(v) => !v && setAbierto('')} title={tituloCiclo} kind="sheet">
         <FormSecuencia
-          key={ciclo?.id ?? 'nueva'}
+          key={ciclo?.id ?? `nueva-${tituloCiclo}`}
           tipos={p.tipos}
-          inicial={{ nombre: ciclo?.nombre ?? '', pasos: ciclo?.pasos ?? [] }}
+          inicial={inicialCiclo}
           enviando={enviando}
           errorServidor={error || undefined}
           onGuardar={guardarCiclo}
         />
       </Dialog>
 
-      <Dialog open={abierto === 'fijo'} onOpenChange={(v) => !v && setAbierto('')} title={fijo ? 'Turno fijo' : 'Nuevo turno fijo'} kind="sheet">
+      <Dialog
+        open={abierto === 'fijo'}
+        onOpenChange={(v) => !v && setAbierto('')}
+        title={modoFijo === 'semana' ? 'Un día fijo a la semana' : 'Días fijos del mes'}
+        kind="sheet"
+      >
         <FormFijo
-          key={fijo?.id ?? 'nuevo'}
+          key={fijo?.id ?? `nuevo-${modoFijo}`}
           inicial={fijo}
+          modo={modoFijo}
           equipo={p.equipo}
           tipos={p.tiposFijo}
           hoy={p.hoy}

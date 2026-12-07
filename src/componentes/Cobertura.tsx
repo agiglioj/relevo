@@ -106,13 +106,16 @@ function ResumenALaVez({ datos }: { datos: ALaVez[] }) {
  * Turno que puede ir con una persona más en una clase de día y turno cuyo lugar ocupa esa persona.
  * Ese día el otro turno no hace falta y la persona de más no sale como de más.
  */
-function TurnoDoble({
+export function TurnoDoble({
+  titulo = 'Si un turno va con una persona más',
   cuando,
   tipos,
   personas,
   valor,
   onChange,
 }: {
+  /** Rótulo del grupo; en Reglas, la clase de día. */
+  titulo?: string;
   /** «los sábados y domingos» */
   cuando: string;
   tipos: TipoCobertura[];
@@ -128,7 +131,7 @@ function TurnoDoble({
   return (
     <div className={s.doble} role="group" aria-labelledby={id}>
       <p id={id} className={s.dobleTitulo}>
-        Si un turno va con una persona más
+        {titulo}
       </p>
       <div className={s.dobleCampos}>
         <SelectField

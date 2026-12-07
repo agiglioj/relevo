@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { Banner } from '@/componentes/Banner';
 import { Button } from '@/componentes/Button';
+import type { TipoCobertura } from '@/componentes/Cobertura';
 import { Dialog } from '@/componentes/Dialog';
-import { FormRegla, ListaReglas, type ReglaEditada, type ReglaVista } from '@/componentes/Reglas';
-import type { FilaRegla } from '@/lib/reglas';
+import { FormGuardiaDoble, FormRegla, GuardiaDoble, ListaReglas, type ReglaEditada, type ReglaVista } from '@/componentes/Reglas';
+import { REGLA, type FilaDoble, type FilaRegla } from '@/lib/reglas';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import s from '../app.module.css';
 
@@ -19,26 +20,38 @@ export function EditorReglas(p: {
   nodo: string;
   estamento: string;
   nombreEstamento: string;
+  equipo: Array<{ id: string; nombre: string }>;
+  tipos: TipoCobertura[];
+  /** La cobertura vigente, de la que sale la guardia doble. */
+  cobertura: FilaDoble[];
+  /** Puede definir la cobertura y no hay otra programada que la sustituya. */
+  puedeDoble: boolean;
+  avisoDoble?: string;
 }) {
   const router = useRouter();
   const [abierta, setAbierta] = useState<FilaRegla | 'nueva' | null>(null);
+  const [doble, setDoble] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const [hecho, setHecho] = useState('');
   const sb = clienteNavegador();
+  const sigla = (id: string) => p.tipos.find((t) => t.id === id)?.sigla ?? '?';
+  const tipoPorDefecto = p.tipos.find((t) => t.minutos === 1440)?.id ?? '';
 
   async function guardar(v: ReglaEditada) {
     setEnviando(true);
     setError('');
+    const deHoras = !!REGLA[v.clave].horas;
     const fila = {
       clave: v.clave,
-      valores: { minutos: v.minutos },
+      valores: deHoras ? { minutos: v.minutos } : { tipo_turno_id: v.tipoId },
+      ...(deHoras ? {} : { persona_id: v.personaId }),
       dureza: v.dureza,
       compensable: v.dureza === 'relativa' && v.compensable,
       fuente: v.fuente || null,
       vigente_desde: v.desde || null,
       vigente_hasta: v.hasta || null,
-      estamento_id: v.todos ? null : p.estamento,
+      estamento_id: deHoras && v.todos ? null : p.estamento,
     };
     const { error: err } =
       abierta === 'nueva' || !abierta
@@ -54,11 +67,31 @@ export function EditorReglas(p: {
     router.refresh();
   }
 
+  async function guardarDoble(filas: FilaDoble[]) {
+    setEnviando(true);
+    setError('');
+    const { error: err } = await sb.rpc('definir_cobertura', {
+      p_nodo: p.nodo,
+      p_estamento: p.estamento,
+      p_filas: filas.map((f) => ({ tipo_turno_id: f.tipo, clase: f.clase ?? '', requeridas: f.requeridas, tope: f.tope, reemplaza_tipo_id: f.reemplaza })),
+    });
+    setEnviando(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    setDoble(false);
+    setHecho('Guardia doble guardada: vale desde hoy.');
+    router.refresh();
+  }
+
   const inicial: ReglaEditada =
     abierta && abierta !== 'nueva'
       ? {
           clave: abierta.clave,
           minutos: abierta.valores.minutos ?? 0,
+          personaId: abierta.persona_id ?? '',
+          tipoId: abierta.valores.tipo_turno_id ?? tipoPorDefecto,
           dureza: abierta.dureza,
           compensable: abierta.compensable,
           fuente: abierta.fuente ?? '',
@@ -67,7 +100,19 @@ export function EditorReglas(p: {
           activa: abierta.activa,
           todos: !abierta.estamento_id,
         }
-      : { clave: 'descanso_entre_turnos', minutos: 0, dureza: 'relativa', compensable: false, fuente: '', desde: '', hasta: '', activa: true, todos: false };
+      : {
+          clave: 'descanso_entre_turnos',
+          minutos: 0,
+          personaId: '',
+          tipoId: tipoPorDefecto,
+          dureza: 'relativa',
+          compensable: false,
+          fuente: '',
+          desde: '',
+          hasta: '',
+          activa: true,
+          todos: false,
+        };
 
   return (
     <>
@@ -99,18 +144,45 @@ export function EditorReglas(p: {
           setAbierta(p.filas.find((x) => x.id === id) ?? null);
         }}
       />
+      <section className={s.seccion} aria-labelledby="doble">
+        <h2 id="doble" className={s.tituloSeccion}>
+          Guardia doble
+        </h2>
+        <p className={s.suave}>
+          Cuando un turno va con una persona más, esa persona ocupa el lugar de otro turno ese día y no sale como de más. La regla de compañía se apoya en esto.
+        </p>
+        <GuardiaDoble
+          filas={p.cobertura}
+          sigla={sigla}
+          onCambiar={
+            p.puedeDoble
+              ? () => {
+                  setError('');
+                  setHecho('');
+                  setDoble(true);
+                }
+              : undefined
+          }
+        />
+        {p.avisoDoble ? <p className={s.suave}>{p.avisoDoble}</p> : null}
+      </section>
       <Dialog open={abierta != null} onOpenChange={(v) => !v && setAbierta(null)} title={abierta === 'nueva' ? 'Nueva regla' : 'Cambiar la regla'} kind="sheet">
         {abierta ? (
           <FormRegla
             key={abierta === 'nueva' ? 'nueva' : abierta.id}
             inicial={inicial}
             estamento={p.nombreEstamento}
+            equipo={p.equipo}
+            tipos={p.tipos}
             nueva={abierta === 'nueva'}
             enviando={enviando}
             errorServidor={error || undefined}
             onGuardar={guardar}
           />
         ) : null}
+      </Dialog>
+      <Dialog open={doble} onOpenChange={(v) => !v && setDoble(false)} title="Guardia doble" kind="sheet">
+        {doble ? <FormGuardiaDoble filas={p.cobertura} tipos={p.tipos} enviando={enviando} errorServidor={error || undefined} onGuardar={guardarDoble} /> : null}
       </Dialog>
     </>
   );

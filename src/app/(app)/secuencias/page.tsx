@@ -22,7 +22,7 @@ export default async function Secuencias() {
   const [tipos, personas, { data: ciclos }, { data: rotaciones }, { data: contratos }, { data: fijos }] = await Promise.all([
     leerTipos(sb, u),
     leerPersonas(sb),
-    sb.from('ciclos').select('id,nombre,estamento_id,activo').eq('nodo_id', u.nodoId).order('created_at'),
+    sb.from('ciclos').select('id,nombre,estamento_id,activo,fin_de_semana').eq('nodo_id', u.nodoId).order('created_at'),
     sb.from('rotaciones').select('id,persona_id,ciclo_id,ancla,desde,hasta').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId).order('desde'),
     sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId),
     sb.from('fijos').select(COLUMNAS_FIJO).eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId).eq('activo', true).order('prioridad').order('created_at'),
@@ -35,6 +35,7 @@ export default async function Secuencias() {
     id: c.id as string,
     nombre: c.nombre as string,
     pasos: (pasos ?? []).filter((p) => p.ciclo_id === c.id).map((p) => (p.tipo_turno_id as string | null) ?? null),
+    finDeSemana: (c.fin_de_semana as boolean | null) ?? true,
   }));
   const ids = new Set((contratos ?? []).map((k) => k.persona_id as string));
   const equipo = personas
@@ -53,10 +54,10 @@ export default async function Secuencias() {
   const anio = Number(hoyU.slice(0, 4));
   return (
     <>
-      <AppBar title="Secuencias" subtitle={textoUnidad(u)} />
+      <AppBar title="Secuencias de guardia" subtitle={textoUnidad(u)} />
       <main className={s.contenido}>
         <p className={s.suave}>
-          Una secuencia es un patrón que se repite, como una guardia cada tres días; un turno fijo es lo que alguien hace siempre que se da un día, como todos los martes. Con las dos cosas se genera el cuadrante en borrador, que solo rellena los huecos de la cobertura: nunca toca lo que ya está puesto ni lo publicado.
+          Las rotativas se repiten cada tantos días, como una guardia cada seis; las especiales son las diagonales que no hacen el fin de semana y los días fijos de cada persona, como todos los martes o el primer domingo del mes. Toca una plantilla para añadir otra y abre cualquiera para cambiarla. Con todas se genera el cuadrante en borrador, que solo rellena los huecos de la cobertura: nunca toca lo que ya está puesto ni lo publicado.
         </p>
         <EditorSecuencias
           tipos={tipos.filter((t) => t.activo).map((t) => ({ id: t.id, sigla: t.sigla, color: t.color, nombre: t.nombre }))}

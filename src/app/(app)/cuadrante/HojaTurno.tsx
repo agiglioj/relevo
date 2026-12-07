@@ -1,13 +1,14 @@
 'use client';
 
 // Un turno abierto por quien gestiona (S14), desde el calendario o desde la lista del día: quién lo
-// hace y, sin pasar por una solicitud, darlo a otra persona, permutarlo, repartirlo por tramos,
-// cambiarlo de día, liberarlo o quitarlo del cuadrante. En lo publicado se revisan las reglas y se
-// avisa a quien cambia; una regla relativa pide motivo.
+// hace y, sin pasar por una solicitud, darlo a otra persona, permutarlo, añadir a una segunda
+// persona, repartirlo por tramos, cambiarlo de día, liberarlo o quitarlo del cuadrante. En lo
+// publicado se revisan las reglas y se avisa a quien cambia; una regla relativa o una persona de más
+// piden motivo.
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeftRight, CalendarArrowUp, Hand, Scissors, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeftRight, CalendarArrowUp, Hand, Scissors, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { Badge } from '@/componentes/Badge';
 import { Banner } from '@/componentes/Banner';
 import { Button } from '@/componentes/Button';
@@ -34,6 +35,8 @@ export interface TramoCambio {
 export interface TurnoCambio {
   /** El turno entero (el original si va por tramos). */
   puesto: string;
+  /** Id del tipo de turno, para añadir a otra persona en el mismo. */
+  tipo: string;
   fecha: string;
   sigla: string;
   color: ColorTurno;
@@ -42,7 +45,7 @@ export interface TurnoCambio {
   tramos: TramoCambio[];
 }
 
-type Vista = 'menu' | 'tramo' | 'reasignar' | 'permutar' | 'tramos' | 'mover' | 'liberar' | 'quitar';
+type Vista = 'menu' | 'tramo' | 'reasignar' | 'permutar' | 'anadir' | 'tramos' | 'mover' | 'liberar' | 'quitar';
 
 /** Cortes frecuentes de una guardia de 24 h: la tarde y la noche, o solo la noche (12 h más el pase). */
 const CORTES = [
@@ -57,6 +60,8 @@ export function HojaTurno({
   turnos,
   personas,
   zona,
+  nodo,
+  estamento,
   onCerrar,
   onHecho,
 }: {
@@ -66,6 +71,8 @@ export function HojaTurno({
   turnos: TurnoCambio[];
   personas: Array<{ id: string; nombre: string }>;
   zona: string;
+  nodo: string;
+  estamento: string;
   onCerrar: () => void;
   onHecho: (mensaje: string) => void;
 }) {
@@ -77,7 +84,7 @@ export function HojaTurno({
       description={turno ? fechaLargaMayuscula(turno.fecha) : undefined}
       kind="sheet"
     >
-      {turno ? <Contenido key={turno.puesto} turno={turno} turnos={turnos} personas={personas} zona={zona} onHecho={onHecho} /> : null}
+      {turno ? <Contenido key={turno.puesto} turno={turno} turnos={turnos} personas={personas} zona={zona} nodo={nodo} estamento={estamento} onHecho={onHecho} /> : null}
     </Dialog>
   );
 }
@@ -87,12 +94,16 @@ function Contenido({
   turnos,
   personas,
   zona,
+  nodo,
+  estamento,
   onHecho,
 }: {
   turno: TurnoCambio;
   turnos: TurnoCambio[];
   personas: Array<{ id: string; nombre: string }>;
   zona: string;
+  nodo: string;
+  estamento: string;
   onHecho: (mensaje: string) => void;
 }) {
   const entero = !turno.partido && turno.tramos.length === 1;
@@ -104,6 +115,8 @@ function Contenido({
   const [cortes, setCortes] = useState<string[]>(entero ? [corteMitad(turno.tramos[0].inicioIso, turno.tramos[0].finIso)] : []);
   const [quien, setQuien] = useState<Array<string | null | ''>>(entero ? [turno.tramos[0].personaId ?? '', ''] : []);
   const [regla, setRegla] = useState('');
+  /** RG002: una regla relativa; RG003: una persona de más. */
+  const [codigo, setCodigo] = useState('');
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -118,6 +131,7 @@ function Contenido({
     setVista(v);
     setError('');
     setRegla('');
+    setCodigo('');
     setMotivo('');
   }
 
@@ -128,8 +142,9 @@ function Contenido({
     const { error: err } = await llamada(forzar, forzar ? motivo.trim() : null);
     setEnviando(false);
     if (err) {
-      if (err.code === 'RG002' && !forzar) {
+      if ((err.code === 'RG002' || err.code === 'RG003') && !forzar) {
         setRegla(err.message);
+        setCodigo(err.code);
         return;
       }
       setError(err.message);
@@ -151,10 +166,17 @@ function Contenido({
     : [];
   const pideMotivo = regla ? (
     <>
-      <Banner tone="warning" title="Se incumple una regla relativa" live>
+      <Banner tone="warning" title={codigo === 'RG003' ? 'Con ella el turno pasa de lo previsto' : 'Se incumple una regla relativa'} live>
         {regla.replace(/^Se incumple una regla: /, '')}
       </Banner>
-      <TextArea label="Motivo para hacerlo igualmente" rows={2} required value={motivo} onChange={(e) => setMotivo(e.target.value)} hint="Queda registrado junto al incumplimiento." />
+      <TextArea
+        label="Motivo para hacerlo igualmente"
+        rows={2}
+        required
+        value={motivo}
+        onChange={(e) => setMotivo(e.target.value)}
+        hint={codigo === 'RG003' ? 'Lo verá el equipo en el cuadrante.' : 'Queda registrado junto al incumplimiento.'}
+      />
     </>
   ) : null;
   const sinMotivo = Boolean(regla) && motivo.trim().length < 3;
@@ -228,6 +250,14 @@ function Contenido({
                     <ActionItem icon={<Hand aria-hidden="true" />} label="Liberarlo para que alguien se apunte" hint="Queda sin nadie y le llega el aviso al equipo." onSelect={() => ir('liberar')} />
                   ) : null}
                 </>
+              ) : null}
+              {turno.tramos.every((x) => x.personaId) ? (
+                <ActionItem
+                  icon={<UserPlus aria-hidden="true" />}
+                  label="Añadir otra persona"
+                  hint="Otro igual ese día: la guardia doble o quien acompaña a alguien que no la hace sin nadie."
+                  onSelect={() => ir('anadir')}
+                />
               ) : null}
               <ActionItem
                 icon={<Trash2 aria-hidden="true" />}
@@ -325,6 +355,50 @@ function Contenido({
             {atras}
             <Button type="submit" variant="primary" loading={enviando} disabled={!otro || sinMotivo}>
               {regla ? 'Hacerlo igualmente' : 'Permutar'}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      {vista === 'anadir' ? (
+        <form
+          className={s.seccion}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!destino || sinMotivo) return;
+            void ejecutar(
+              (forzar, m) =>
+                sb.rpc('asignar_turno', {
+                  p_nodo: nodo,
+                  p_estamento: estamento,
+                  p_tipo_turno: turno.tipo,
+                  p_fecha: turno.fecha,
+                  p_persona: destino,
+                  p_forzar: forzar,
+                  p_motivo: m,
+                }),
+              `${turno.sigla} del ${fechaLarga(turno.fecha)}: ${nombre(destino)} entra como segunda persona, en borrador hasta que publiques.`,
+            );
+          }}
+        >
+          <p className={s.suave}>Otro {turno.sigla} ese día para una persona más. Entra en borrador: el equipo lo ve cuando publiques.</p>
+          <SelectField label="Quién" required value={destino} onChange={(e) => setDestino(e.target.value)}>
+            <option value="">Elige a quién</option>
+            {personas
+              .filter((p) => !turno.tramos.some((x) => x.personaId === p.id))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+          </SelectField>
+          {pideMotivo}
+          <div className={s.acciones}>
+            <Button variant="secondary" onClick={() => ir('menu')}>
+              Atrás
+            </Button>
+            <Button type="submit" variant="primary" loading={enviando} disabled={!destino || sinMotivo}>
+              {regla ? 'Añadirla igualmente' : 'Añadir'}
             </Button>
           </div>
         </form>

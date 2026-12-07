@@ -17,6 +17,8 @@ export interface DatosCambios {
   /** Día que abre la lista: hoy si cae en el mes, si no el primero. */
   dia: string;
   zona: string;
+  nodo: string;
+  estamento: string;
   desde: string;
   hasta: string;
 }
@@ -73,6 +75,8 @@ export function PanelCuadrante({
             turnos={cambios.turnos}
             personas={cambios.personas}
             zona={cambios.zona}
+            nodo={cambios.nodo}
+            estamento={cambios.estamento}
             onCerrar={() => setAbierto(null)}
             onHecho={(m) => {
               setAbierto(null);

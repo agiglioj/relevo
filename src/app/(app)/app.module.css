@@ -118,6 +118,66 @@
   background: var(--color-surface);
 }
 
+/* Plantillas que se tocan para añadir (secuencias de guardia). */
+.plantillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plantilla {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plantilla:hover {
+  background: var(--color-surface-alt);
+}
+
+.plantilla:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.plantillaIcono {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-accent);
+}
+
+.plantillaIcono svg {
+  width: 20px;
+  height: 20px;
+}
+
+.plantillaTexto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.subtitulo {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
 /* Una tarjeta que se abre entera (un turno del día en el cuadrante). */
 .tarjetaBoton {
   display: grid;

@@ -9,6 +9,7 @@ import { useFocoEnError } from '@/lib/foco';
 import type { ColorTurno } from '@/lib/turnos';
 import { Banner } from './Banner';
 import { Button, IconButton } from './Button';
+import { Switch } from './Controls';
 import { EtiquetaTurno } from './EtiquetaTurno';
 import { SelectField, TextField } from './Field';
 import s from './Formularios.module.css';
@@ -45,12 +46,13 @@ export function FormSecuencia({
   onGuardar,
 }: {
   tipos: TipoPaso[];
-  inicial: { nombre: string; pasos: Array<string | null> };
+  inicial: { nombre: string; pasos: Array<string | null>; finDeSemana?: boolean };
   errorServidor?: string;
   enviando?: boolean;
-  onGuardar?: (v: { nombre: string; pasos: Array<string | null> }) => void;
+  onGuardar?: (v: { nombre: string; pasos: Array<string | null>; finDeSemana: boolean }) => void;
 }) {
   const [nombre, setNombre] = useState(inicial.nombre);
+  const [finDeSemana, setFinDeSemana] = useState(inicial.finDeSemana ?? true);
   const [pasos, setPasos] = useState<Array<string | null>>(inicial.pasos.length ? inicial.pasos : [tipos[0]?.id ?? null, null, null]);
   const [intentado, setIntentado] = useState(false);
   const [fallos, setFallos] = useState(0);
@@ -76,7 +78,7 @@ export function FormSecuencia({
           setFallos((n) => n + 1);
           return;
         }
-        onGuardar?.({ nombre: nombre.trim(), pasos });
+        onGuardar?.({ nombre: nombre.trim(), pasos, finDeSemana });
       }}
     >
       {errorServidor ? (
@@ -128,6 +130,16 @@ export function FormSecuencia({
         </div>
       </fieldset>
       <PasosSecuencia pasos={pasos} tipos={tipos} />
+      <Switch
+        label="Se hace el fin de semana"
+        description={
+          finDeSemana
+            ? 'Sigue igual en sábado y domingo.'
+            : 'Lo que le toca en sábado o domingo queda vacante y la secuencia sigue: la diagonal del D12, que no cubre el fin de semana.'
+        }
+        checked={finDeSemana}
+        onCheckedChange={setFinDeSemana}
+      />
       {intentado && sinTurnos ? (
         <Banner tone="warning" live>
           Pon al menos un turno: una secuencia de días libres no genera nada.

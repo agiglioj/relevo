@@ -27,6 +27,7 @@ const SEMANAS = [1, 2, 3, 4, 5, -1];
 
 export function FormFijo({
   inicial,
+  modo,
   equipo,
   tipos,
   hoy,
@@ -37,6 +38,8 @@ export function FormFijo({
 }: {
   /** null: uno nuevo. */
   inicial: FijoVista | null;
+  /** semana: un día fijo a la semana (todos los martes); mes: días fijos del mes (el 1.º y el 2.º domingo). */
+  modo: 'semana' | 'mes';
   equipo: Array<{ id: string; nombre: string }>;
   tipos: TipoFijo[];
   hoy: string;
@@ -49,7 +52,7 @@ export function FormFijo({
   const [tipo, setTipo] = useState(inicial?.tipoId ?? '');
   const [parte, setParte] = useState(inicial?.desdeHora ? `${inicial.desdeHora}-${inicial.hastaHora}` : 'entero');
   const [dia, setDia] = useState(String(inicial?.diaSemana ?? 2));
-  const [todas, setTodas] = useState(!inicial?.semanas);
+  const todas = modo === 'semana';
   const [semanas, setSemanas] = useState<number[]>(inicial?.semanas ?? []);
   const [antes, setAntes] = useState(String(inicial?.desplazamiento ?? 0));
   const [prioridad, setPrioridad] = useState(String(inicial?.prioridad ?? 1));
@@ -65,7 +68,7 @@ export function FormFijo({
   const errores = {
     persona: intentado && !persona ? 'Elige a quién.' : undefined,
     tipo: intentado && !tipo ? 'Elige el turno.' : undefined,
-    semanas: intentado && !todas && !semanas.length ? 'Marca cuáles, o todos.' : undefined,
+    semanas: intentado && !todas && !semanas.length ? 'Marca al menos uno.' : undefined,
     prioridad: intentado && !(Number(prioridad) >= 1 && Number(prioridad) <= 99) ? 'Un número de 1 a 99.' : undefined,
     desde: intentado && !desde ? 'Pon desde cuándo.' : undefined,
     hasta: intentado && hasta && hasta < desde ? 'Tiene que ser después de «Desde».' : undefined,
@@ -145,10 +148,9 @@ export function FormFijo({
           </option>
         ))}
       </SelectField>
-      <fieldset className={s.grupo}>
-        <legend className={s.leyenda}>Cuáles del mes</legend>
-        <Checkbox label={`Todos los ${DIAS_SEMANA[Number(dia) - 1]}${Number(dia) >= 6 ? 's' : ''}`} checked={todas} onCheckedChange={setTodas} />
-        {!todas ? (
+      {!todas ? (
+        <fieldset className={s.grupo}>
+          <legend className={s.leyenda}>Cuáles del mes</legend>
           <div className={s.semanas}>
             {SEMANAS.map((n) => (
               <Checkbox
@@ -159,13 +161,13 @@ export function FormFijo({
               />
             ))}
           </div>
-        ) : null}
-        {errores.semanas ? (
-          <p className={s.error} role="alert">
-            {errores.semanas}
-          </p>
-        ) : null}
-      </fieldset>
+          {errores.semanas ? (
+            <p className={s.error} role="alert">
+              {errores.semanas}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : null}
       <SelectField label="Qué día lo hace" value={antes} onChange={(e) => setAntes(e.target.value)}>
         <option value="0">Ese mismo día</option>
         <option value="-1">El día antes (por ejemplo, la preguardia)</option>

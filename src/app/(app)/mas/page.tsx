@@ -84,8 +84,8 @@ export default async function Mas() {
               <Link className={s.menuItem} href="/secuencias">
                 <Repeat aria-hidden="true" />
                 <span className={s.menuTexto}>
-                  <span>Secuencias</span>
-                  <span>Patrones que se repiten, quién sigue cada uno y el año en borrador</span>
+                  <span>Secuencias de guardia</span>
+                  <span>Rotativas, diagonales sin fin de semana, días fijos y el año en borrador</span>
                 </span>
                 <ChevronRight aria-hidden="true" />
               </Link>
