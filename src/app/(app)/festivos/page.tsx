@@ -21,11 +21,13 @@ interface FilaFestivo {
   origen: 'calendario_publico' | 'manual';
   estado: 'propuesto' | 'confirmado' | 'descartado';
   cada_anio: boolean;
+  fuente: string | null;
 }
 
 // Los festivos que cuentan en la unidad un año (S17): los del calendario público (propuestos hasta
-// que alguien los revisa), los locales y los del centro, que se añaden a mano y pueden repetirse
-// cada año.
+// que alguien los revisa), los locales y los del centro, que se añaden a mano. Cualquiera puede
+// repetirse cada año en su fecha. Si un día tiene dos (uno que se repite y el que el calendario
+// trajo antes de decirlo), se muestra el más cercano a la unidad y, entre iguales, el manual.
 export default async function Festivos({ searchParams }: { searchParams: Promise<{ anio?: string }> }) {
   const ctx = (await contexto())!;
   const u = ctx.unidad!;
@@ -34,7 +36,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
   const sb = await clienteServidor();
   const [{ data: nodos }, { data: filas }, puede] = await Promise.all([
     sb.from('nodos').select('id,padre_id,nombre,pais,region'),
-    sb.from('festivos').select('id,nodo_id,fecha,nombre,ambito,origen,estado,cada_anio'),
+    sb.from('festivos').select('id,nodo_id,fecha,nombre,ambito,origen,estado,cada_anio,fuente'),
     sb.rpc('puede', { p_capacidad: 'cobertura', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
   ]);
   const todos = nodos ?? [];
@@ -43,25 +45,34 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
   // El lugar de los festivos: el primer nodo hacia arriba con país (el centro, en el piloto).
   const lugar = ancestros.map((id) => todos.find((x) => x.id === id)).find((x) => x?.pais) ?? todos.find((x) => x.id === u.nodoId);
   const region = lugar?.pais && lugar.region ? nombreRegion(lugar.pais, lugar.region) : '';
-  const lista: FestivoVista[] = ((filas ?? []) as FilaFestivo[])
-    .filter((f) => !f.nodo_id || ancestros.includes(f.nodo_id))
-    .flatMap((f) => {
-      const dia = f.cada_anio ? (anio >= Number(f.fecha.slice(0, 4)) ? `${anio}${f.fecha.slice(4)}` : null) : f.fecha.startsWith(String(anio)) ? f.fecha : null;
-      if (!dia) return [];
-      return [
-        {
-          id: f.id,
-          fecha: dia,
-          etiqueta: fechaLarga(dia),
-          nombre: f.nombre,
-          ambito: f.ambito,
-          origen: f.origen,
-          estado: f.estado,
-          finDeSemana: diaSemana(dia) >= 6,
-          cadaAnio: f.cada_anio,
-        },
-      ];
-    })
+  const cercania = (nodo: string | null) => (nodo ? ancestros.indexOf(nodo) : ancestros.length);
+  const porDia = new Map<string, { f: FilaFestivo; dia: string }>();
+  for (const f of (filas ?? []) as FilaFestivo[]) {
+    if (f.nodo_id && !ancestros.includes(f.nodo_id)) continue;
+    const dia = f.cada_anio ? (anio >= Number(f.fecha.slice(0, 4)) ? `${anio}${f.fecha.slice(4)}` : null) : f.fecha.startsWith(String(anio)) ? f.fecha : null;
+    if (!dia) continue;
+    const ya = porDia.get(dia);
+    const mejor =
+      !ya ||
+      cercania(f.nodo_id) < cercania(ya.f.nodo_id) ||
+      (cercania(f.nodo_id) === cercania(ya.f.nodo_id) &&
+        (f.origen === 'manual' && ya.f.origen !== 'manual' ? true : f.origen === ya.f.origen && f.fecha === dia && ya.f.fecha !== dia));
+    if (mejor) porDia.set(dia, { f, dia });
+  }
+  const lista: FestivoVista[] = [...porDia.values()]
+    .map(({ f, dia }) => ({
+      id: f.id,
+      fecha: dia,
+      etiqueta: fechaLarga(dia),
+      nombre: f.nombre,
+      ambito: f.ambito,
+      origen: f.origen,
+      estado: f.estado,
+      finDeSemana: diaSemana(dia) >= 6,
+      cadaAnio: f.cada_anio,
+      desde: f.cada_anio ? Number(f.fecha.slice(0, 4)) : undefined,
+      delCalendario: f.origen === 'calendario_publico' || f.fuente != null,
+    }))
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
   return (
     <>
@@ -76,7 +87,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
             <ChevronRight aria-hidden="true" />
           </Link>
         </nav>
-        <p className={s.suave}>Un festivo cambia la cobertura del día. Los del calendario público llegan solos y cuentan desde que llegan; quien define la cobertura los revisa.</p>
+        <p className={s.suave}>Un festivo cambia la cobertura del día. Los del calendario público llegan solos y cuentan desde que llegan; quien define la cobertura los revisa y abre cualquiera para cambiar su ámbito o decir si se repite cada año.</p>
         <EditorFestivos
           anio={anio}
           lugar={`${lugar?.nombre ?? u.nombre}${region ? `, ${region}` : ''}`}

@@ -1,13 +1,18 @@
 'use client';
 
 // Los festivos del año con lo que hace quien define la cobertura: revisar los del calendario
-// público, añadir los locales y los del centro, decir si se repiten cada año y quitar los añadidos.
+// público, abrir cualquiera para decir su ámbito y si se repite cada año en su fecha, añadir los
+// locales y los del centro, y quitar los añadidos.
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Banner } from '@/componentes/Banner';
-import { FestivosAnio, type FestivoVista } from '@/componentes/Festivos';
+import { FestivosAnio, type FestivoGuardado, type FestivoVista } from '@/componentes/Festivos';
 import { clienteNavegador } from '@/lib/supabase/navegador';
+
+function mensaje(err: { message: string }) {
+  return /duplicate key|unique/i.test(err.message) ? 'Ese día ya es festivo.' : err.message;
+}
 
 export function EditorFestivos(p: {
   anio: number;
@@ -22,15 +27,32 @@ export function EditorFestivos(p: {
   const router = useRouter();
   const [error, setError] = useState('');
   const sb = clienteNavegador();
-  async function hecho(r: PromiseLike<{ error: { message: string } | null }>) {
-    setError('');
-    const { error: err } = await r;
-    if (err) {
-      setError(/duplicate key|unique/i.test(err.message) ? 'Ya hay un festivo ese día.' : err.message);
-      return;
+
+  async function guardar(f: FestivoGuardado): Promise<string | undefined> {
+    if (!f.id) {
+      const { error: err } = await sb
+        .from('festivos')
+        .insert({ entidad_id: p.entidad, nodo_id: p.nodo, fecha: f.fecha, nombre: f.nombre, ambito: f.ambito, cada_anio: f.cadaAnio });
+      if (err) return mensaje(err);
+    } else {
+      const cambios: Record<string, unknown> = { ambito: f.ambito, cada_anio: f.cadaAnio };
+      if (f.nombre !== undefined) cambios.nombre = f.nombre;
+      if (f.fecha !== undefined) cambios.fecha = f.fecha;
+      if (f.estado) cambios.estado = f.estado;
+      const { data, error: err } = await sb.from('festivos').update(cambios).eq('id', f.id).select('id');
+      if (err) return mensaje(err);
+      if (!data?.length) return 'No puedes cambiar este festivo: es de un nivel que revisa otra persona.';
     }
     router.refresh();
   }
+
+  async function quitar(id: string): Promise<string | undefined> {
+    const { data, error: err } = await sb.from('festivos').delete().eq('id', id).select('id');
+    if (err) return mensaje(err);
+    if (!data?.length) return 'No puedes quitar este festivo: es de un nivel que revisa otra persona.';
+    router.refresh();
+  }
+
   return (
     <>
       {error ? (
@@ -45,29 +67,15 @@ export function EditorFestivos(p: {
         fuente={p.fuente}
         festivos={p.festivos}
         puedeRevisar={p.puedeRevisar}
-        onConfirmarTodos={() =>
-          hecho(
-            sb
-              .from('festivos')
-              .update({ estado: 'confirmado' })
-              .in(
-                'id',
-                p.festivos.filter((f) => f.estado === 'propuesto').map((f) => f.id),
-              ),
-          )
-        }
-        onCambiarEstado={(id, estado) => hecho(sb.from('festivos').update({ estado }).eq('id', id))}
-        onAnadir={({ fecha, nombre, cadaAnio, ambito }) => {
-          const ya = p.festivos.find((f) => f.fecha === fecha);
-          if (ya) {
-            setError(`Ya hay un festivo ese día: ${ya.nombre}.`);
-            return;
-          }
-          return hecho(sb.from('festivos').insert({ entidad_id: p.entidad, nodo_id: p.nodo, fecha, nombre, ambito, origen: 'manual', estado: 'confirmado', cada_anio: cadaAnio }),
-          );
+        onConfirmarTodos={async () => {
+          setError('');
+          const ids = p.festivos.filter((f) => f.estado === 'propuesto').map((f) => f.id);
+          const { error: err } = await sb.from('festivos').update({ estado: 'confirmado' }).in('id', ids);
+          if (err) setError(mensaje(err));
+          else router.refresh();
         }}
-        onQuitar={(id) => hecho(sb.from('festivos').delete().eq('id', id))}
-        onCadaAnio={(id, cadaAnio) => hecho(sb.from('festivos').update({ cada_anio: cadaAnio }).eq('id', id))}
+        onGuardar={guardar}
+        onQuitar={quitar}
       />
     </>
   );

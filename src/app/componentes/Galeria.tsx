@@ -209,7 +209,19 @@ function festivo(
 ): FestivoVista {
   const [a, m, d] = fecha.split('-').map(Number);
   const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
-  return { id: fecha, fecha, etiqueta: etiquetaFecha(a, m - 1, d), nombre, ambito, estado, origen, cadaAnio, finDeSemana: dia === 0 || dia === 6 };
+  return {
+    id: fecha,
+    fecha,
+    etiqueta: etiquetaFecha(a, m - 1, d),
+    nombre,
+    ambito,
+    estado,
+    origen,
+    cadaAnio,
+    desde: cadaAnio ? a : undefined,
+    delCalendario: origen === 'calendario_publico',
+    finDeSemana: dia === 0 || dia === 6,
+  };
 }
 
 // 2027 en Palma: los 13 que trae el calendario público, el 15 de agosto marcado como que no se
@@ -487,11 +499,21 @@ function FestivosDemo() {
       fuente="date-holidays (CC BY-SA 4.0)"
       festivos={lista}
       onConfirmarTodos={() => setLista((l) => l.map((f) => (f.estado === 'propuesto' ? { ...f, estado: 'confirmado' } : f)))}
-      onCambiarEstado={(id, estado) => setLista((l) => l.map((f) => (f.id === id ? { ...f, estado } : f)))}
-      onAnadir={({ fecha, nombre, cadaAnio }) =>
-        setLista((l) =>
-          [...l.filter((f) => f.fecha !== fecha), festivo(fecha, nombre, 'local', 'confirmado', 'manual', cadaAnio)].sort((a, b) => a.fecha.localeCompare(b.fecha)),
-        )
+      onGuardar={(g) =>
+        setLista((l) => {
+          const previo = g.id ? l.find((f) => f.id === g.id) : undefined;
+          const fecha = g.fecha ?? previo!.fecha;
+          const nuevo = festivo(
+            fecha,
+            g.nombre ?? previo!.nombre,
+            g.ambito,
+            g.estado ?? 'confirmado',
+            previo?.origen === 'calendario_publico' && !g.cadaAnio ? 'calendario_publico' : 'manual',
+            g.cadaAnio,
+          );
+          nuevo.delCalendario = previo?.delCalendario;
+          return [...l.filter((f) => f.id !== g.id && f.fecha !== fecha), nuevo].sort((a, b) => a.fecha.localeCompare(b.fecha));
+        })
       }
       onQuitar={(id) => setLista((l) => l.filter((f) => f.id !== id))}
     />
