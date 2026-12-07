@@ -306,15 +306,17 @@ export function EditorSecuencias(p: {
       setError(mensaje(err.message));
       return;
     }
-    const r = (data ?? {}) as { fijos?: { creados?: number; omitidos?: Omitido[] }; secuencias?: number };
+    const r = (data ?? {}) as { fijos?: { creados?: number; omitidos?: Omitido[] }; secuencias?: number; sin_cubrir?: number };
     const deFijos = Number(r.fijos?.creados ?? 0);
     const deSecuencias = Number(r.secuencias ?? 0);
+    const huecos = Number(r.sin_cubrir ?? 0);
     const n = deFijos + deSecuencias;
     const turnos = (k: number) => (k === 1 ? '1 turno' : `${k} turnos`);
+    const sinCubrir = huecos ? ` Quedan ${huecos === 1 ? '1 sin cubrir' : `${huecos} sin cubrir`}, que se asignan con un clic en el cuadrante.` : '';
     setGenerado(
       n === 0
-        ? 'No quedaba ningún hueco que rellenar en esas fechas.'
-        : `Se pusieron ${turnos(n)} en borrador: ${turnos(deFijos)} de los días fijos y ${turnos(deSecuencias)} de las que rotan. Revísalos en el cuadrante y publícalos cuando estén bien.`,
+        ? `No quedaba ningún hueco que rellenar con los fijos ni con las secuencias en esas fechas.${sinCubrir}`
+        : `Se pusieron ${turnos(n)} en borrador: ${turnos(deFijos)} de los días fijos y ${turnos(deSecuencias)} de las que rotan.${sinCubrir} Revísalos en el cuadrante y publícalos cuando estén bien.`,
     );
     setOmitidos(r.fijos?.omitidos ?? []);
     router.refresh();

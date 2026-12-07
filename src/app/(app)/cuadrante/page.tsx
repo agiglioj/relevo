@@ -75,6 +75,12 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
         }),
     };
   }
+  // Hasta validar el mes se puede generar su propuesta y quitarla; si ya empezó, desde hoy.
+  const hoyMes = hoy(u.zona);
+  const propuesta =
+    ctx.gestiona && datos.estado.tipo !== 'validado' && f >= hoyMes
+      ? { desde: hoyMes > p ? hoyMes : p, hayTurnos: datos.logicos.some((t) => t.fecha >= hoyMes && t.fecha >= p && t.fecha <= f) }
+      : null;
   const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
   return (
     <>
@@ -107,6 +113,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
             puedeValidar={ctx.valida}
             avisos={avisos}
             festivosSinRevisar={festivosSinRevisar}
+            propuesta={propuesta}
           />
         ) : null}
         <PanelCuadrante

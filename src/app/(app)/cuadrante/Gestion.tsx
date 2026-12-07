@@ -1,11 +1,12 @@
 'use client';
 
-// Lo que hace quien gestiona en el cuadrante: publicar lo que queda en borrador (con el motivo de
+// Lo que hace quien gestiona en el cuadrante: generar la propuesta del mes o quitarla para
+// generarla de nuevo (hasta que se valide), publicar lo que queda en borrador (con el motivo de
 // cada persona de más, si la base lo pide), ver lo que falta o sobra y validar el mes.
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Send } from 'lucide-react';
+import { CalendarCog, Send, Trash2 } from 'lucide-react';
 import { Banner } from '@/componentes/Banner';
 import { Button } from '@/componentes/Button';
 import { Dialog } from '@/componentes/Dialog';
@@ -40,9 +41,12 @@ export function Gestion(p: {
   puedeValidar: boolean;
   avisos: AvisoCobertura[];
   festivosSinRevisar: number;
+  /** Hasta validar el mes: desde qué día se genera (hoy, si el mes ya empezó) y si hay turnos que quitar. */
+  propuesta: { desde: string; hayTurnos: boolean } | null;
 }) {
   const router = useRouter();
-  const [ocupado, setOcupado] = useState<'' | 'publicar' | 'validar' | 'quitar'>('');
+  const [ocupado, setOcupado] = useState<'' | 'publicar' | 'validar' | 'quitar' | 'generar' | 'eliminar'>('');
+  const [confirmarEliminar, setConfirmarEliminar] = useState(false);
   const [error, setError] = useState('');
   const [hecho, setHecho] = useState('');
   const [excesos, setExcesos] = useState<Exceso[] | null>(null);
@@ -106,6 +110,49 @@ export function Gestion(p: {
     await publicar();
   }
 
+  async function generar() {
+    if (!p.propuesta) return;
+    setOcupado('generar');
+    setError('');
+    setHecho('');
+    const { data, error: err } = await sb.rpc('generar_cuadrante', { p_nodo: p.nodo, p_estamento: p.estamento, p_desde: p.propuesta.desde, p_hasta: p.hasta });
+    setOcupado('');
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    const r = (data ?? {}) as { fijos?: { creados?: number }; secuencias?: number; sin_cubrir?: number };
+    const puestos = Number(r.fijos?.creados ?? 0) + Number(r.secuencias ?? 0);
+    const huecos = Number(r.sin_cubrir ?? 0);
+    const turnos = (k: number) => (k === 1 ? '1 turno' : `${k} turnos`);
+    setHecho(
+      puestos + huecos === 0
+        ? `La propuesta de ${nombre} ya estaba completa: no quedaba nada que generar.`
+        : `Propuesta de ${nombre}: ${turnos(puestos)} en borrador${huecos ? ` y ${huecos === 1 ? '1 sin cubrir' : `${huecos} sin cubrir`}, que se asignan con un clic` : ''}. Revísala y publícala cuando esté bien.`,
+    );
+    router.refresh();
+  }
+
+  async function eliminar() {
+    setOcupado('eliminar');
+    setError('');
+    setHecho('');
+    const { data, error: err } = await sb.rpc('eliminar_propuesta', { p_nodo: p.nodo, p_estamento: p.estamento, p_ejercicio: p.anio, p_periodo: p.mes });
+    setOcupado('');
+    setConfirmarEliminar(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    const n = Number(data ?? 0);
+    setHecho(
+      n === 0
+        ? `No quedaba ningún turno de ${nombre} por quitar.`
+        : `Propuesta de ${nombre} eliminada: ${n === 1 ? 'sale 1 turno' : `salen ${n} turnos`} del cuadrante. Ya puedes generarla de nuevo.`,
+    );
+    router.refresh();
+  }
+
   async function validar() {
     setOcupado('validar');
     setError('');
@@ -136,6 +183,23 @@ export function Gestion(p: {
         <Banner tone="success" live>
           {hecho}
         </Banner>
+      ) : null}
+      {p.propuesta ? (
+        <div className={s.detalle}>
+          <p className={s.suave}>
+            Propuesta de {nombre}: se genera con los fijos y las secuencias, y lo que nadie cubre queda «Sin cubrir» para asignarlo con un clic. Hasta validar el mes, se puede eliminar y generar de nuevo.
+          </p>
+          <div className={s.acciones}>
+            <Button size="sm" icon={<CalendarCog aria-hidden="true" />} loading={ocupado === 'generar'} onClick={generar}>
+              Generar propuesta
+            </Button>
+            {p.propuesta.hayTurnos ? (
+              <Button size="sm" variant="ghost" icon={<Trash2 aria-hidden="true" />} onClick={() => setConfirmarEliminar(true)}>
+                Eliminar propuesta
+              </Button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {p.borradores > 0 ? (
         <Banner
@@ -177,6 +241,21 @@ export function Gestion(p: {
           Llegaron del calendario público y ya cuentan. Revísalos en <a href={`/festivos?anio=${p.anio}`}>Festivos</a>.
         </Banner>
       ) : null}
+
+      <Dialog
+        open={confirmarEliminar}
+        onOpenChange={setConfirmarEliminar}
+        title={`¿Eliminar la propuesta de ${nombre}?`}
+        description={`Salen del cuadrante los turnos de ${nombre} que todavía no empezaron, también los publicados. No se avisa a nadie: sin validar, el mes todavía es una propuesta. Después puedes generarla de nuevo.`}
+        footer={
+          <>
+            <Button onClick={() => setConfirmarEliminar(false)}>Cancelar</Button>
+            <Button variant="danger" loading={ocupado === 'eliminar'} onClick={eliminar}>
+              Eliminar propuesta
+            </Button>
+          </>
+        }
+      />
 
       <Dialog
         open={!!excesos}
