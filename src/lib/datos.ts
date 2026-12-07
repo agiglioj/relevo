@@ -5,7 +5,7 @@
 import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { clienteServidor } from './supabase/servidor';
-import { claveMes, fechaConAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
+import { claveMes, fechaConAnio, festivoEnAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
 import {
   apuntesDe,
   asignadasDelMes,
@@ -169,6 +169,23 @@ export interface DatosMes {
   publicados: number;
   estado: EstadoMes;
   validacionId: string | null;
+}
+
+/** Los festivos que valen en la unidad entre dos años (los que se repiten cada año, también). */
+export async function festivosDeLaUnidad(sb: SupabaseClient, u: Unidad, anios: number[]): Promise<Map<string, string>> {
+  const { data: nodos } = await sb.from('nodos').select('id,padre_id');
+  const ancestros = new Set<string>();
+  for (let n: string | null = u.nodoId; n; n = (nodos ?? []).find((x) => x.id === n)?.padre_id ?? null) ancestros.add(n);
+  const { data } = await sb.from('festivos').select('nodo_id,fecha,nombre,estado,cada_anio,pascua');
+  const m = new Map<string, string>();
+  for (const f of data ?? []) {
+    if (f.estado === 'descartado' || (f.nodo_id && !ancestros.has(f.nodo_id))) continue;
+    for (const a of anios) {
+      const dia = festivoEnAnio({ fecha: f.fecha, cadaAnio: f.cada_anio, pascua: f.pascua }, a);
+      if (dia) m.set(dia, f.nombre);
+    }
+  }
+  return m;
 }
 
 export async function leerTurnos(sb: SupabaseClient, u: Unidad, desde: string, hasta: string, personaId?: string): Promise<FilaTurno[]> {

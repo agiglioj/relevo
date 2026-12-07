@@ -7,8 +7,8 @@ import { EmptyState } from '@/componentes/Banner';
 import { SaldoHoras } from '@/componentes/SaldoHoras';
 import { TarjetaTurno } from '@/componentes/TarjetaTurno';
 import { COLUMNAS_TIPO_EXTERNO, etiquetaEvento, textoImporte, tipoExternoDeFila, trozosPorDia, type FilaTipoExterno } from '@/lib/agenda';
-import { contexto, datosDelMes, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
-import { claveMes, diaSemana, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
+import { contexto, datosDelMes, festivosDeLaUnidad, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
+import { claveMes, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
 import { MESES } from '@/lib/planilla';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { textoMovimiento } from '@/lib/horas';
@@ -37,7 +37,11 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
     .map((t) => ({ ...t, tramos: t.tramos.filter((tr) => tr.personaId === yo) }))
     .filter((t) => t.tramos.length > 0);
   const hoyU = hoy(u.zona);
-  const proximosFilas = await leerTurnos(sb, u, hoyU, sumarDias(hoyU, 45), yo);
+  const hastaProximos = sumarDias(hoyU, 45);
+  const [proximosFilas, festivosProximos] = await Promise.all([
+    leerTurnos(sb, u, hoyU, hastaProximos, yo),
+    festivosDeLaUnidad(sb, u, [...new Set([Number(hoyU.slice(0, 4)), Number(hastaProximos.slice(0, 4))])]),
+  ]);
   const proximos = turnosLogicos(proximosFilas, u.zona)
     .filter((t) => t.estado !== 'borrador' && t.tramos.some((tr) => new Date(tr.finIso).getTime() > Date.now()))
     .slice(0, 6);
@@ -187,7 +191,7 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
                       color={tipo?.color ?? 'gris'}
                       nombre={tipo?.nombre ?? 'Turno'}
                       fecha={fechaLargaMayuscula(fechaTurno)}
-                      festivo={datos.festivos.has(fechaTurno) || diaSemana(fechaTurno) >= 6}
+                      festivo={festivosProximos.has(fechaTurno)}
                       inicio={mio.inicio}
                       fin={mio.fin}
                       diaSiguiente={local(mio.finIso, u.zona).fecha > fechaTurno}

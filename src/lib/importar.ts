@@ -3,7 +3,7 @@
 // devolverlo listo para revisar. No crea nada: lo aplica importar_turnos cuando el jefe confirma.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { diaSemana, fechaCorta, fechaLarga, festivoEnAnio } from './fechas';
+import { diaSemana, fechaCorta, fechaLarga } from './fechas';
 import {
   compararConRelevo,
   marcasEncontradas,
@@ -23,7 +23,7 @@ import {
 } from './planilla';
 import { leerPlanilla } from './planillaExcel';
 import type { Unidad } from './datos';
-import { leerPersonas, leerTipos, leerTurnos } from './datos';
+import { festivosDeLaUnidad, leerPersonas, leerTipos, leerTurnos } from './datos';
 import { nombreCompleto, turnosLogicos, type FilaPersona, type FilaTipo } from './vista';
 import type { ColorTurno } from './turnos';
 
@@ -132,23 +132,6 @@ export function formatoConMarcas(base: FormatoPlanilla, tipos: FilaTipo[], valor
   }
   lista.sort((a, b) => ('mayusculas' in a.marca ? -1 : 0) - ('mayusculas' in b.marca ? -1 : 0));
   return { ...base, tipos: lista, huecos: huecos ? 'primero' : 'preguntar' };
-}
-
-/** Los festivos que valen en la unidad entre dos años (los que se repiten cada año, también). */
-async function festivosDeLaUnidad(sb: SupabaseClient, u: Unidad, anios: number[]): Promise<Map<string, string>> {
-  const { data: nodos } = await sb.from('nodos').select('id,padre_id');
-  const ancestros = new Set<string>();
-  for (let n: string | null = u.nodoId; n; n = (nodos ?? []).find((x) => x.id === n)?.padre_id ?? null) ancestros.add(n);
-  const { data } = await sb.from('festivos').select('nodo_id,fecha,nombre,estado,cada_anio,pascua');
-  const m = new Map<string, string>();
-  for (const f of data ?? []) {
-    if (f.estado === 'descartado' || (f.nodo_id && !ancestros.has(f.nodo_id))) continue;
-    for (const a of anios) {
-      const dia = festivoEnAnio({ fecha: f.fecha, cadaAnio: f.cada_anio, pascua: f.pascua }, a);
-      if (dia) m.set(dia, f.nombre);
-    }
-  }
-  return m;
 }
 
 async function coberturaDeLaUnidad(sb: SupabaseClient, u: Unidad): Promise<CoberturaPlanilla | undefined> {
