@@ -93,6 +93,17 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
       mensaje: x.mensaje ?? undefined,
       esperando: rol === 'enviada' && x.estado === 'pendiente_colega' && otro ? nombre(otro).split(' ')[0] : undefined,
       motivo: x.motivo ?? undefined,
+      tramos:
+        x.tipo === 'fraccionamiento'
+          ? ps
+              .filter((pa) => pa.recibe_id)
+              .sort((a, b) => a.inicio.localeCompare(b.inicio))
+              .map((pa) => {
+                const i = local(pa.inicio, u.zona);
+                const f = local(pa.fin, u.zona);
+                return { horario: `${fechaCorta(i.fecha)} ${i.hora}–${f.hora}${f.fecha > i.fecha ? ' (+1)' : ''}`, persona: pa.recibe_id === yo ? 'Tú' : nombre(pa.recibe_id!) };
+              })
+          : undefined,
     };
   });
   const tocaResponder = vistas.filter((v) => (v.rol === 'recibida' && v.estado === 'pendiente_colega') || (v.rol === 'aprobar' && v.estado === 'pendiente_jefe' && ctx.gestiona));
@@ -107,7 +118,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
       <main className={s.contenido}>
         <div className={s.acciones}>
           <Link className={`${s.botonEnlace} ${s.botonEnlacePrimario}`} href="/solicitudes/nueva">
-            <ArrowLeftRight aria-hidden="true" /> Proponer una permuta
+            <ArrowLeftRight aria-hidden="true" /> Pedir un cambio
           </Link>
         </div>
         {vistas.length ? (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { CircleCheck, Users } from 'lucide-react';
 import type { ColorTurno } from '@/lib/turnos';
 import { cx } from '@/lib/cx';
@@ -19,7 +19,10 @@ export interface TarjetaOfertaProps {
   horario: string;
   /** «Todo el equipo» o «Para ti y 2 personas más». */
   alcance: string;
-  interesados: number;
+  /** Solo lo ve quien gestiona la oferta. */
+  interesados?: number;
+  /** Debajo de la tarjeta: los interesados con su hora, para quien asigna. */
+  children?: ReactNode;
   /** Hora exacta en que te apuntaste: «09:14:32». */
   apuntadoA?: string;
   asignadaA?: string;
@@ -45,10 +48,14 @@ export function TarjetaOferta(p: TarjetaOfertaProps) {
       </p>
       <p className={s.meta}>
         <Users aria-hidden="true" />
-        <span className="num">{p.interesados}</span> {p.interesados === 1 ? 'interesado' : 'interesados'}
-        <span className={s.sep} aria-hidden="true">
-          ·
-        </span>
+        {p.interesados != null ? (
+          <>
+            <span className="num">{p.interesados}</span> {p.interesados === 1 ? 'interesado' : 'interesados'}
+            <span className={s.sep} aria-hidden="true">
+              ·
+            </span>
+          </>
+        ) : null}
         {p.alcance}
       </p>
       <div className={s.pie}>
@@ -65,12 +72,13 @@ export function TarjetaOferta(p: TarjetaOfertaProps) {
               Me borro
             </Button>
           </>
-        ) : (
+        ) : p.onApuntarse ? (
           <Button variant="primary" onClick={p.onApuntarse} loading={p.cargando}>
             Me apunto
           </Button>
-        )}
+        ) : null}
       </div>
+      {p.children}
     </article>
   );
 }

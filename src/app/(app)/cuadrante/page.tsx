@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { FileUp } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { contexto, datosDelMes, mesActual, textoUnidad } from '@/lib/datos';
+import { clienteServidor } from '@/lib/supabase/servidor';
+import { nombreCompleto } from '@/lib/vista';
+import { CambiosDirectos, type TurnoCambio } from './CambiosDirectos';
 import { claveMes, fechaConAnio, fechaCorta, hoy, leerMes, primerDia, ultimoDia } from '@/lib/fechas';
 import { NavMes } from '../NavMes';
 import { HojaMes } from './HojaMes';
@@ -27,6 +30,45 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
       fecha: c.fecha,
       texto: `${fechaCorta(c.fecha)}: ${siglas.get(c.tipo_turno_id) ?? 'turno'} ${c.falta > 0 ? `falta ${c.falta}` : `sobra ${c.de_mas_sin_motivo}`}`,
     }));
+  // Para los cambios directos: los turnos del mes con sus tramos y quién puede hacerlos.
+  let cambios: { turnos: TurnoCambio[]; personas: Array<{ id: string; nombre: string }>; dia: string } | null = null;
+  if (ctx.gestiona) {
+    const sb = await clienteServidor();
+    const { data: contratos } = await sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId);
+    const ids = new Set((contratos ?? []).map((k) => k.persona_id as string));
+    const tipoDe = new Map(datos.tipos.map((t) => [t.tipo, t]));
+    const hoyU = hoy(u.zona);
+    cambios = {
+      dia: hoyU >= p && hoyU <= f ? hoyU : p,
+      personas: datos.personas
+        .filter((x) => ids.has(x.id) && x.activo)
+        .map((x) => ({ id: x.id, nombre: nombreCompleto(x) }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      turnos: datos.logicos
+        .filter((t) => t.fecha >= p && t.fecha <= f)
+        .map((t) => {
+          const tt = tipoDe.get(t.tipo);
+          return {
+            puesto: t.puesto,
+            fecha: t.fecha,
+            sigla: tt?.sigla ?? '?',
+            color: tt?.color ?? 'gris',
+            nombre: tt?.nombre ?? 'Turno',
+            partido: t.partido,
+            tramos: t.tramos.map((tr) => ({
+              id: tr.id,
+              personaId: tr.personaId,
+              inicioIso: tr.inicioIso,
+              finIso: tr.finIso,
+              inicio: tr.inicio,
+              fin: tr.fin,
+              diaSiguiente: tr.diaSiguiente,
+              estado: tr.estado,
+            })),
+          };
+        }),
+    };
+  }
   const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
   return (
     <>
@@ -70,6 +112,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
           vacio={!datos.logicos.some((t) => t.fecha >= p && t.fecha <= f)}
           gestiona={ctx.gestiona}
         />
+        {cambios ? <CambiosDirectos turnos={cambios.turnos} personas={cambios.personas} zona={u.zona} diaInicial={cambios.dia} desde={p} hasta={f} /> : null}
       </main>
     </>
   );

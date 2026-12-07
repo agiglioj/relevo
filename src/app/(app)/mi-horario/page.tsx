@@ -159,7 +159,7 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
                       acciones={
                         conCambio.has(mio.id) ? null : (
                           <Link className={s.botonEnlace} href={`/solicitudes/nueva?turno=${mio.id}`}>
-                            <ArrowLeftRight aria-hidden="true" /> Proponer una permuta
+                            <ArrowLeftRight aria-hidden="true" /> Pedir un cambio
                           </Link>
                         )
                       }

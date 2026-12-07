@@ -16,7 +16,7 @@ export function Navegacion({ cambios, avisos }: { cambios: number; avisos: numbe
         { href: '/cuadrante', label: 'Cuadrante', icon: <CalendarDays aria-hidden="true" />, current: en('/cuadrante') },
         { href: '/solicitudes', label: 'Cambios', icon: <ArrowLeftRight aria-hidden="true" />, current: en('/solicitudes'), badge: cambios || undefined },
         { href: '/avisos', label: 'Avisos', icon: <Bell aria-hidden="true" />, current: en('/avisos'), badge: avisos || undefined },
-        { href: '/mas', label: 'Más', icon: <Menu aria-hidden="true" />, current: en('/mas') || en('/calendario') || en('/festivos') || en('/equipo') || en('/ausencias') },
+        { href: '/mas', label: 'Más', icon: <Menu aria-hidden="true" />, current: en('/mas') || en('/calendario') || en('/festivos') || en('/equipo') || en('/ausencias') || en('/ofertas') },
       ]}
     />
   );
