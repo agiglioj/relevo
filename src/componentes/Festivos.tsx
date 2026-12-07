@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { CalendarPlus, Check, ChevronRight } from 'lucide-react';
+import { diasDesdePascua, domingoDePascua, sumarDias } from '@/lib/fechas';
 import { useFocoEnError } from '@/lib/foco';
 import { Badge } from './Badge';
 import { Banner } from './Banner';
@@ -27,8 +28,10 @@ export interface FestivoVista {
   estado: EstadoFestivo;
   /** Cae en sábado o domingo. */
   finDeSemana?: boolean;
-  /** Se repite solo el mismo día los años siguientes. */
+  /** Se repite solo los años siguientes. */
   cadaAnio?: boolean;
+  /** Si se repite con la Semana Santa: días desde el domingo de Pascua (Jueves Santo -3). */
+  pascua?: number | null;
   /** En los que se repiten: el año desde el que lo hacen. */
   desde?: number;
   /** Lo trajo el calendario público, aunque ahora se repita y sea manual: no se quita, se marca que no se aplica. */
@@ -44,12 +47,33 @@ export interface FestivoGuardado {
   nombre?: string;
   ambito: AmbitoFestivo | null;
   cadaAnio: boolean;
+  /** Si se repite con la Semana Santa, los días desde el domingo de Pascua; si no, null. */
+  pascua: number | null;
   /** Solo en los que trajo el calendario. */
   estado?: EstadoFestivo;
 }
 
 /** Devuelve un mensaje si no se pudo; la hoja sigue abierta y lo muestra. */
 type Accion<T> = (v: T) => Promise<string | undefined | void> | string | undefined | void;
+
+const MESES_FESTIVO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Los días de Semana Santa que son festivo en algún sitio de España: con ellos, se propone repetir con la Pascua. */
+const PASCUALES = [-3, -2, 1, 50, 60];
+
+/** «el Jueves Santo», «el Lunes de Pascua» o «9 días después del domingo de Pascua». */
+function textoPascua(dias: number): string {
+  const nombres: Record<number, string> = {
+    [-7]: 'el Domingo de Ramos',
+    [-3]: 'el Jueves Santo',
+    [-2]: 'el Viernes Santo',
+    0: 'el domingo de Pascua',
+    1: 'el Lunes de Pascua',
+    50: 'el lunes de Pentecostés',
+    60: 'el jueves de Corpus',
+  };
+  return nombres[dias] ?? `${Math.abs(dias)} ${Math.abs(dias) === 1 ? 'día' : 'días'} ${dias < 0 ? 'antes' : 'después'} del domingo de Pascua`;
+}
 
 const NOMBRE_ESTADO: Record<EstadoFestivo, { texto: string; tono: 'warning' | 'success' | 'neutral' }> = {
   propuesto: { texto: 'Sin revisar', tono: 'warning' },
@@ -223,6 +247,10 @@ export function FormFestivo({
   const [nombre, setNombre] = useState(festivo?.nombre ?? '');
   const [ambito, setAmbito] = useState<string>(festivo ? (festivo.ambito ?? 'centro') : 'local');
   const [cadaAnio, setCadaAnio] = useState(festivo?.cadaAnio ?? false);
+  const [comoRepite, setComoRepite] = useState<string>(() => {
+    if (festivo?.pascua != null) return 'pascua';
+    return festivo && !festivo.cadaAnio && PASCUALES.includes(diasDesdePascua(festivo.fecha)) ? 'pascua' : 'fecha';
+  });
   const [aplica, setAplica] = useState(festivo?.estado === 'descartado' ? 'no' : 'si');
   const [errores, setErrores] = useState<{ fecha?: string; nombre?: string }>({});
   const [errorServidor, setErrorServidor] = useState('');
@@ -232,6 +260,11 @@ export function FormFestivo({
   const ambitos: AmbitoFestivo[] = ['nacional', 'regional', 'local'];
   // Uno que se repite y se mira en un año posterior se guarda en el año desde el que se repite.
   const desde = festivo?.cadaAnio && festivo.desde && festivo.desde < anio ? festivo.desde : null;
+  // Lo que dista de la Pascua de su año: si es poco, puede repetirse con la Semana Santa.
+  const diaVisto = editable ? fecha : (festivo?.fecha ?? '');
+  const dias = /^\d{4}-\d{2}-\d{2}$/.test(diaVisto) ? diasDesdePascua(diaVisto) : null;
+  const puedePascua = dias != null && Math.abs(dias) <= 63;
+  const conPascua = cadaAnio && puedePascua && comoRepite === 'pascua';
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -253,10 +286,11 @@ export function FormFestivo({
       id: festivo?.id,
       ambito: ambitos.includes(ambito as AmbitoFestivo) ? (ambito as AmbitoFestivo) : null,
       cadaAnio,
+      pascua: conPascua ? dias : null,
     };
     if (editable) {
       v.nombre = nombre.trim();
-      v.fecha = desde ? `${desde}${fecha.slice(4)}` : fecha;
+      v.fecha = desde ? (conPascua && dias != null ? sumarDias(domingoDePascua(desde), dias) : `${desde}${fecha.slice(4)}`) : fecha;
     }
     if (festivo?.delCalendario) v.estado = aplica === 'no' ? 'descartado' : 'confirmado';
     setEnviando(true);
@@ -317,19 +351,40 @@ export function FormFestivo({
         />
       </div>
       <Switch
-        label="Se repite cada año en esta fecha"
+        label="Se repite cada año"
         description={
           publico && cadaAnio
-            ? 'Vuelve solo el mismo día los años siguientes, y el calendario público deja de traerlo.'
+            ? 'Vuelve solo los años siguientes, y el calendario público deja de traerlo.'
             : desde && !cadaAnio
               ? `Si deja de repetirse, solo vale en ${desde}.`
               : cadaAnio
-                ? 'Vuelve solo el mismo día los años siguientes, sin añadirlo otra vez.'
+                ? 'Vuelve solo los años siguientes, sin añadirlo otra vez.'
                 : 'Solo vale este año.'
         }
         checked={cadaAnio}
         onCheckedChange={setCadaAnio}
       />
+      {cadaAnio && puedePascua && dias != null ? (
+        <div className={s.campo}>
+          <p className={s.etiqueta} aria-hidden="true">
+            Cómo se repite
+          </p>
+          <SegmentedControl
+            label="Cómo se repite"
+            items={[
+              { value: 'fecha', label: 'En la misma fecha' },
+              { value: 'pascua', label: 'Con la Semana Santa' },
+            ]}
+            value={comoRepite}
+            onValueChange={setComoRepite}
+          />
+          <p className={s.nota}>
+            {conPascua
+              ? `Cae cada año ${textoPascua(dias)}, aunque cambie la fecha.`
+              : `Cae cada año el ${Number(diaVisto.slice(8))} de ${MESES_FESTIVO[Number(diaVisto.slice(5, 7)) - 1]}, sea el día de la semana que sea.`}
+          </p>
+        </div>
+      ) : null}
       {festivo?.delCalendario ? (
         <div className={s.campo}>
           <p className={s.etiqueta} aria-hidden="true">

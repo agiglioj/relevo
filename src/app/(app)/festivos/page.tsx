@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import type { FestivoVista } from '@/componentes/Festivos';
 import { contexto, textoUnidad } from '@/lib/datos';
-import { diaSemana, fechaLarga, hoy } from '@/lib/fechas';
+import { diaSemana, fechaLarga, festivoEnAnio, hoy } from '@/lib/fechas';
 import { FUENTE_FESTIVOS, nombreRegion } from '@/lib/festivos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { EditorFestivos } from './EditorFestivos';
@@ -21,12 +21,13 @@ interface FilaFestivo {
   origen: 'calendario_publico' | 'manual';
   estado: 'propuesto' | 'confirmado' | 'descartado';
   cada_anio: boolean;
+  pascua: number | null;
   fuente: string | null;
 }
 
 // Los festivos que cuentan en la unidad un año (S17): los del calendario público (propuestos hasta
 // que alguien los revisa), los locales y los del centro, que se añaden a mano. Cualquiera puede
-// repetirse cada año en su fecha. Si un día tiene dos (uno que se repite y el que el calendario
+// repetirse cada año, en su fecha o con la Semana Santa. Si un día tiene dos (uno que se repite y el que el calendario
 // trajo antes de decirlo), se muestra el más cercano a la unidad y, entre iguales, el manual.
 export default async function Festivos({ searchParams }: { searchParams: Promise<{ anio?: string }> }) {
   const ctx = (await contexto())!;
@@ -36,7 +37,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
   const sb = await clienteServidor();
   const [{ data: nodos }, { data: filas }, puede] = await Promise.all([
     sb.from('nodos').select('id,padre_id,nombre,pais,region'),
-    sb.from('festivos').select('id,nodo_id,fecha,nombre,ambito,origen,estado,cada_anio,fuente'),
+    sb.from('festivos').select('id,nodo_id,fecha,nombre,ambito,origen,estado,cada_anio,pascua,fuente'),
     sb.rpc('puede', { p_capacidad: 'cobertura', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
   ]);
   const todos = nodos ?? [];
@@ -49,7 +50,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
   const porDia = new Map<string, { f: FilaFestivo; dia: string }>();
   for (const f of (filas ?? []) as FilaFestivo[]) {
     if (f.nodo_id && !ancestros.includes(f.nodo_id)) continue;
-    const dia = f.cada_anio ? (anio >= Number(f.fecha.slice(0, 4)) ? `${anio}${f.fecha.slice(4)}` : null) : f.fecha.startsWith(String(anio)) ? f.fecha : null;
+    const dia = festivoEnAnio({ fecha: f.fecha, cadaAnio: f.cada_anio, pascua: f.pascua }, anio);
     if (!dia) continue;
     const ya = porDia.get(dia);
     const mejor =
@@ -70,6 +71,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
       estado: f.estado,
       finDeSemana: diaSemana(dia) >= 6,
       cadaAnio: f.cada_anio,
+      pascua: f.pascua,
       desde: f.cada_anio ? Number(f.fecha.slice(0, 4)) : undefined,
       delCalendario: f.origen === 'calendario_publico' || f.fuente != null,
     }))

@@ -3,7 +3,7 @@
 // devolverlo listo para revisar. No crea nada: lo aplica importar_turnos cuando el jefe confirma.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { diaSemana, fechaCorta, fechaLarga } from './fechas';
+import { diaSemana, fechaCorta, fechaLarga, festivoEnAnio } from './fechas';
 import {
   compararConRelevo,
   marcasEncontradas,
@@ -139,13 +139,14 @@ async function festivosDeLaUnidad(sb: SupabaseClient, u: Unidad, anios: number[]
   const { data: nodos } = await sb.from('nodos').select('id,padre_id');
   const ancestros = new Set<string>();
   for (let n: string | null = u.nodoId; n; n = (nodos ?? []).find((x) => x.id === n)?.padre_id ?? null) ancestros.add(n);
-  const { data } = await sb.from('festivos').select('nodo_id,fecha,nombre,estado,cada_anio');
+  const { data } = await sb.from('festivos').select('nodo_id,fecha,nombre,estado,cada_anio,pascua');
   const m = new Map<string, string>();
   for (const f of data ?? []) {
     if (f.estado === 'descartado' || (f.nodo_id && !ancestros.has(f.nodo_id))) continue;
-    if (f.cada_anio) {
-      for (const a of anios) if (a >= Number(f.fecha.slice(0, 4))) m.set(`${a}${f.fecha.slice(4)}`, f.nombre);
-    } else m.set(f.fecha, f.nombre);
+    for (const a of anios) {
+      const dia = festivoEnAnio({ fecha: f.fecha, cadaAnio: f.cada_anio, pascua: f.pascua }, a);
+      if (dia) m.set(dia, f.nombre);
+    }
   }
   return m;
 }

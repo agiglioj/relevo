@@ -32,10 +32,10 @@ export function EditorFestivos(p: {
     if (!f.id) {
       const { error: err } = await sb
         .from('festivos')
-        .insert({ entidad_id: p.entidad, nodo_id: p.nodo, fecha: f.fecha, nombre: f.nombre, ambito: f.ambito, cada_anio: f.cadaAnio });
+        .insert({ entidad_id: p.entidad, nodo_id: p.nodo, fecha: f.fecha, nombre: f.nombre, ambito: f.ambito, cada_anio: f.cadaAnio, pascua: f.pascua });
       if (err) return mensaje(err);
     } else {
-      const cambios: Record<string, unknown> = { ambito: f.ambito, cada_anio: f.cadaAnio };
+      const cambios: Record<string, unknown> = { ambito: f.ambito, cada_anio: f.cadaAnio, pascua: f.pascua };
       if (f.nombre !== undefined) cambios.nombre = f.nombre;
       if (f.fecha !== undefined) cambios.fecha = f.fecha;
       if (f.estado) cambios.estado = f.estado;
