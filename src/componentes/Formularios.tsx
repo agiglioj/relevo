@@ -3,14 +3,14 @@
 import { useState, type FormEvent } from 'react';
 import { horas } from '@/lib/formato';
 import { useFocoEnError } from '@/lib/foco';
-import { NOMBRE_AUSENCIA, type TipoAusencia } from '@/lib/turnos';
+import { COMO_AUSENCIA, type TurnoEnFechas } from '@/lib/ausencias';
+import type { TipoAusencia } from '@/lib/turnos';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { SegmentedControl } from './Controls';
 import { SelectField, TextArea, TextField } from './Field';
 import s from './Formularios.module.css';
 
-const TIPOS_AUSENCIA: TipoAusencia[] = ['vacaciones', 'permiso', 'curso_congreso', 'otro', 'no_disponible'];
 
 export interface OpcionTurno {
   id: string;
@@ -104,69 +104,98 @@ export function FormPermuta({
   );
 }
 
+const ORDEN_AUSENCIAS: TipoAusencia[] = ['no_disponible', 'curso_congreso', 'vacaciones', 'permiso', 'otro'];
+
 /**
- * Pedir una ausencia (S07). Pedirla no quita turnos: si la aprueban, los que caen en esas fechas
- * quedan por cambiar. Los compañeros solo ven que no estás disponible, nunca el tipo ni el detalle.
+ * Avisar de una ausencia o pedirla (S07). La baja, los cursos y lo demás entran directos; las
+ * vacaciones y los permisos los aprueba el jefe. Con personas, lo registra el jefe para otro.
  */
 export function FormAusencia({
-  turnosEnFechas = [],
+  hoy,
+  turnos = [],
+  personas,
+  inicioDia = (f) => `${f}T00:00:00`,
+  errorServidor,
+  enviando = false,
   onEnviar,
 }: {
-  /** Turnos que la persona tiene en las fechas elegidas: «Mar 29 dic · T 15:00–22:00». */
-  turnosEnFechas?: string[];
-  onEnviar?: (v: { tipo: TipoAusencia; desde: string; hasta: string; detalle: string }) => void;
+  /** Día por defecto, AAAA-MM-DD. */
+  hoy: string;
+  /** Los turnos de quien se ausenta, para avisar del cruce con las fechas elegidas. */
+  turnos?: TurnoEnFechas[] | ((personaId: string) => TurnoEnFechas[]);
+  /** Solo si el jefe la registra para otra persona. */
+  personas?: Array<{ id: string; nombre: string }>;
+  /** El instante en que empieza un día en la unidad, para comparar con los turnos. */
+  inicioDia?: (fecha: string) => string;
+  errorServidor?: string;
+  enviando?: boolean;
+  onEnviar?: (v: { tipo: TipoAusencia; desde: string; hasta: string; detalle: string; personaId: string }) => void;
 }) {
-  const [tipo, setTipo] = useState<TipoAusencia>('vacaciones');
-  const [desde, setDesde] = useState('2026-12-28');
-  const [hasta, setHasta] = useState('2026-12-31');
+  const [personaId, setPersonaId] = useState('');
+  const [tipo, setTipo] = useState<TipoAusencia>('no_disponible');
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
   const [detalle, setDetalle] = useState('');
   const [intentado, setIntentado] = useState(false);
   const [fallos, setFallos] = useState(0);
   const formRef = useFocoEnError(fallos);
+  const como = COMO_AUSENCIA[tipo];
   const conDetalle = tipo !== 'no_disponible';
   const faltaDetalle = tipo === 'otro' && detalle.trim().length < 3;
+  const faltaPersona = Boolean(personas) && !personaId;
   const errFechas = desde && hasta && hasta < desde ? 'La fecha final no puede ser anterior a la inicial.' : undefined;
   const errDetalle = intentado && faltaDetalle ? 'Escribe qué es.' : undefined;
-  const uno = turnosEnFechas.length === 1;
+  const errPersona = intentado && faltaPersona ? 'Elige a quién.' : undefined;
+  const lista = typeof turnos === 'function' ? (personaId ? turnos(personaId) : []) : turnos;
+  const ini = desde ? Date.parse(inicioDia(desde)) : NaN;
+  const fin = hasta ? Date.parse(inicioDia(sumarUnDia(hasta))) : NaN;
+  const cruzan = Number.isNaN(ini) || Number.isNaN(fin) ? [] : lista.filter((t) => Date.parse(t.inicioIso) < fin && Date.parse(t.finIso) > ini);
+  const uno = cruzan.length === 1;
   return (
     <form
       ref={formRef}
       className={s.form}
       noValidate
-      aria-label="Pedir una ausencia"
+      aria-label={personas ? 'Registrar una ausencia' : 'Avisar de una ausencia'}
       onSubmit={(e) => {
         e.preventDefault();
         setIntentado(true);
-        if (errFechas || faltaDetalle) {
+        if (errFechas || faltaDetalle || faltaPersona || !desde || !hasta) {
           setFallos((n) => n + 1);
           return;
         }
-        onEnviar?.({ tipo, desde, hasta, detalle: conDetalle ? detalle.trim() : '' });
+        onEnviar?.({ tipo, desde, hasta, detalle: conDetalle ? detalle.trim() : '', personaId });
       }}
     >
-      <SelectField
-        label="Tipo"
-        value={tipo}
-        onChange={(e) => setTipo(e.target.value as TipoAusencia)}
-        hint={
-          tipo === 'no_disponible'
-            ? 'También para una baja. No se pide el motivo.'
-            : 'Tus compañeros solo verán que no estás disponible esos días, sin el tipo ni el detalle.'
-        }
-      >
-        {TIPOS_AUSENCIA.map((x) => (
+      {errorServidor ? (
+        <Banner tone="danger" live>
+          {errorServidor}
+        </Banner>
+      ) : null}
+      {personas ? (
+        <SelectField label="Persona" required value={personaId} onChange={(e) => setPersonaId(e.target.value)} error={errPersona}>
+          <option value="">Elige a quién</option>
+          {personas.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
+      <SelectField label="Qué es" value={tipo} onChange={(e) => setTipo(e.target.value as TipoAusencia)} hint={como.ayuda}>
+        {ORDEN_AUSENCIAS.map((x) => (
           <option key={x} value={x}>
-            {NOMBRE_AUSENCIA[x]}
+            {COMO_AUSENCIA[x].etiqueta}
           </option>
         ))}
       </SelectField>
       <div className={s.par}>
         <TextField label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} required />
-        <TextField label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} required error={errFechas} />
+        <TextField label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} required error={errFechas} hint="Días completos, los dos incluidos." />
       </div>
       {conDetalle ? (
         <TextField
-          label={tipo === 'otro' ? 'Qué es' : 'Qué es (opcional)'}
+          label={tipo === 'otro' ? 'Qué es' : 'Detalle (opcional)'}
           required={tipo === 'otro'}
           maxLength={200}
           value={detalle}
@@ -175,27 +204,29 @@ export function FormAusencia({
           hint={tipo === 'curso_congreso' ? 'Por ejemplo, el nombre del curso o del congreso. Lo veis solo tú y tu jefe.' : 'Lo veis solo tú y tu jefe.'}
         />
       ) : null}
-      {turnosEnFechas.length ? (
-        <Banner tone="warning" title={uno ? 'Tienes un turno en esas fechas' : `Tienes ${turnosEnFechas.length} turnos en esas fechas`}>
+      {cruzan.length ? (
+        <Banner tone="warning" title={uno ? 'Hay un turno en esas fechas' : `Hay ${cruzan.length} turnos en esas fechas`}>
           <ul className={s.turnos}>
-            {turnosEnFechas.map((x) => (
-              <li key={x} className="num">
-                {x}
+            {cruzan.map((x) => (
+              <li key={x.inicioIso} className="num">
+                {x.etiqueta}
               </li>
             ))}
           </ul>
-          {uno
-            ? 'Pedir la ausencia no lo quita. Si te la aprueban, quedará por cambiar y tu jefe recibirá el aviso.'
-            : 'Pedir la ausencia no los quita. Si te la aprueban, quedarán por cambiar y tu jefe recibirá el aviso.'}
+          {personas ? como.turnos(uno).replace('tu jefe recibe el aviso', 'la persona recibe el aviso').replace('a tu nombre', 'a su nombre') : como.turnos(uno)}
         </Banner>
       ) : null}
       <div className={s.botones}>
-        <Button type="submit" variant="primary">
-          Pedir ausencia
+        <Button type="submit" variant="primary" loading={enviando}>
+          {personas ? 'Registrar ausencia' : como.directa ? 'Avisar' : `Pedir ${tipo === 'vacaciones' ? 'vacaciones' : 'permiso'}`}
         </Button>
       </div>
     </form>
   );
+}
+
+function sumarUnDia(fecha: string): string {
+  return new Date(Date.parse(`${fecha}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
 /** Corregir las horas de un turno ya hecho (S08): entrada y salida reales, con motivo. */

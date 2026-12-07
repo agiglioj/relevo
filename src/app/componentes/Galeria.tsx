@@ -1026,7 +1026,7 @@ export function Galeria({ temaInicial }: { temaInicial: Tema }) {
             />
           </Ficha>
           <Ficha titulo="Pedir una ausencia">
-            <FormAusencia turnosEnFechas={['Mar 29 dic · T 15:00–22:00']} />
+            <FormAusencia hoy="2026-12-29" turnos={[{ inicioIso: '2026-12-29T08:00:00Z', finIso: '2026-12-30T08:00:00Z', etiqueta: 'Mar 29 dic · G24 09:00–09:00 (+1)' }]} />
           </Ficha>
           <Ficha titulo="Corregir horas de un turno hecho">
             <FormHoras inicio="15:00" fin="22:00" />

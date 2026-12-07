@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarHeart, CalendarPlus, ChevronRight, FileUp, LogOut, Palette, Users } from 'lucide-react';
+import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, LogOut, Palette, Users } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { contexto, textoUnidad } from '@/lib/datos';
 import s from '../app.module.css';
@@ -27,6 +27,16 @@ export default async function Mas() {
           </p>
         </div>
         <ul className={s.menu}>
+          <li>
+            <Link className={s.menuItem} href="/ausencias">
+              <CalendarOff aria-hidden="true" />
+              <span className={s.menuTexto}>
+                <span>Ausencias</span>
+                <span>Bajas, cursos y congresos; vacaciones y permisos{ctx.gestiona ? ', y las del equipo para aprobar' : ''}</span>
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </li>
           <li>
             <Link className={s.menuItem} href="/calendario">
               <CalendarPlus aria-hidden="true" />

@@ -29,6 +29,26 @@ export function local(iso: string | Date, zona = ZONA_POR_DEFECTO): { fecha: str
   return { fecha: `${partes.year}-${partes.month}-${partes.day}`, hora: `${partes.hour}:${partes.minute}` };
 }
 
+/**
+ * El instante (ISO, UTC) de una fecha y hora locales de la unidad: «2026-12-08» a las «00:00» en
+ * Madrid es «2026-12-07T23:00:00.000Z». Si esa hora no existe por el cambio de hora, da la más cercana.
+ */
+export function instante(fecha: string, hora = '00:00', zona = ZONA_POR_DEFECTO): string {
+  const [a, m, d] = fecha.split('-').map(Number);
+  const [h, mi] = hora.split(':').map(Number);
+  const deseado = Date.UTC(a, m - 1, d, h, mi);
+  let t = deseado;
+  for (let i = 0; i < 3; i++) {
+    const l = local(new Date(t), zona);
+    const [la, lm, ld] = l.fecha.split('-').map(Number);
+    const [lh, lmi] = l.hora.split(':').map(Number);
+    const visto = Date.UTC(la, lm - 1, ld, lh, lmi);
+    if (visto === deseado) break;
+    t += deseado - visto;
+  }
+  return new Date(t).toISOString();
+}
+
 export function hoy(zona = ZONA_POR_DEFECTO): string {
   return local(new Date(), zona).fecha;
 }
@@ -140,4 +160,20 @@ export function cuandoSera(iso: string, zona = ZONA_POR_DEFECTO, ahora = new Dat
   if (l.fecha === sumarDias(h, 1)) return `mañana a las ${l.hora}`;
   const [, m, d] = l.fecha.split('-').map(Number);
   return `el ${d} ${MESES_CORTOS[m - 1]} a las ${l.hora}`;
+}
+
+/** «el 8 de diciembre», «del 8 al 10 de diciembre» o «del 30 de diciembre al 2 de enero» (ambos días incluidos). */
+export function rangoFechas(desde: string, hasta: string): string {
+  const [, m1, d1] = desde.split('-').map(Number);
+  const [a2, m2, d2] = hasta.split('-').map(Number);
+  const a1 = Number(desde.slice(0, 4));
+  const anio = a1 !== a2 ? ` de ${a2}` : '';
+  if (desde === hasta) return `el ${d1} de ${MESES[m1 - 1]}`;
+  if (m1 === m2 && a1 === a2) return `del ${d1} al ${d2} de ${MESES[m2 - 1]}`;
+  return `del ${d1} de ${MESES[m1 - 1]}${a1 !== a2 ? ` de ${a1}` : ''} al ${d2} de ${MESES[m2 - 1]}${anio}`;
+}
+
+/** Los días locales que cubre un intervalo [inicio, fin): el último es el de fin menos un instante. */
+export function diasDe(inicioIso: string, finIso: string, zona = ZONA_POR_DEFECTO): { desde: string; hasta: string } {
+  return { desde: local(inicioIso, zona).fecha, hasta: local(new Date(Date.parse(finIso) - 1), zona).fecha };
 }
