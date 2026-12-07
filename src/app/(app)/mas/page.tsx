@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, LogOut, Palette, Users } from 'lucide-react';
+import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { contexto, textoUnidad } from '@/lib/datos';
 import s from '../app.module.css';
@@ -79,6 +79,28 @@ export default async function Mas() {
               </Link>
             </li>
           ) : null}
+          {ctx.gestiona ? (
+            <li>
+              <Link className={s.menuItem} href="/secuencias">
+                <Repeat aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Secuencias</span>
+                  <span>Patrones que se repiten, quién sigue cada uno y el año en borrador</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </li>
+          ) : null}
+          <li>
+            <Link className={s.menuItem} href="/reglas">
+              <Scale aria-hidden="true" />
+              <span className={s.menuTexto}>
+                <span>Reglas</span>
+                <span>Descansos y horas seguidas que se revisan en cada cambio</span>
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </li>
           {ctx.gestiona ? (
             <li>
               <Link className={s.menuItem} href="/cuadrante/importar">
