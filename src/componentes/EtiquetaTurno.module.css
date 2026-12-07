@@ -1,0 +1,47 @@
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.md {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 13px;
+}
+
+.sm {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.abierto {
+  border: 1.5px dashed var(--chip-fg);
+  background: transparent;
+}
+
+.icono {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.sm .icono {
+  width: 11px;
+  height: 11px;
+}
+
+.aviso {
+  color: var(--color-warning);
+}

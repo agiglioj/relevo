@@ -1,0 +1,134 @@
+.viewport {
+  position: fixed;
+  bottom: calc(var(--size-tabbar) + var(--space-3) + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(calc(100vw - 24px), 420px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+  transform: translateX(-50%);
+}
+
+@media (min-width: 1024px) {
+  .viewport {
+    bottom: var(--space-5);
+    left: var(--space-5);
+    transform: none;
+  }
+}
+
+.viewport.contained {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  left: var(--space-3);
+  width: auto;
+  transform: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-pop);
+}
+
+.toast > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.success > svg {
+  color: var(--color-success);
+}
+
+.danger > svg {
+  color: var(--color-danger);
+}
+
+.info > svg {
+  color: var(--color-accent);
+}
+
+.texts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.action {
+  align-self: flex-start;
+  margin: var(--space-1) 0 0 calc(var(--space-3) * -1);
+}
+
+.desc {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+
+.close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.toast[data-state='open'] {
+  animation: entrar var(--motion-base) var(--ease);
+}
+
+.toast[data-state='closed'] {
+  animation: salir var(--motion-fast) var(--ease);
+}
+
+.toast[data-swipe='move'] {
+  transform: translateY(var(--radix-toast-swipe-move-y));
+}
+
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes salir {
+  to {
+    opacity: 0;
+  }
+}

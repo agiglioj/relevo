@@ -1,0 +1,267 @@
+// Lo que leen las páginas, en el servidor y con la sesión de quien mira: las reglas por fila de
+// la base deciden qué sale (el equipo ve lo publicado de su unidad; quien gestiona, también los
+// borradores).
+
+import { cache } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { clienteServidor } from './supabase/servidor';
+import { claveMes, fechaConAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
+import { calendarioMes, type EstadoMes, type MesCalendario, type TipoCalendario } from './planilla';
+import {
+  COLUMNAS_TIPO,
+  COLUMNAS_TURNO,
+  nombreCompleto,
+  nombresCortos,
+  porDia,
+  tiposCalendario,
+  turnosLogicos,
+  type FilaPersona,
+  type FilaTipo,
+  type FilaTurno,
+  type TurnoLogico,
+} from './vista';
+
+export interface Unidad {
+  nodoId: string;
+  nombre: string;
+  centro: string | null;
+  zona: string;
+  estamentoId: string;
+  estamento: string;
+}
+
+export interface Contexto {
+  usuarioId: string;
+  correo: string | null;
+  persona: { id: string; nombre: string; apellidos: string; entidadId: string } | null;
+  unidad: Unidad | null;
+  gestiona: boolean;
+  valida: boolean;
+  administra: boolean;
+  consentido: boolean;
+}
+
+/** El texto de privacidad que se acepta al entrar la primera vez. */
+export const DOCUMENTO_PRIVACIDAD = 'privacidad-2026-12';
+
+async function buscarPersona(sb: SupabaseClient, usuarioId: string) {
+  const { data } = await sb.from('personas').select('id,nombre,apellidos,entidad_id').eq('usuario_id', usuarioId).eq('activo', true).limit(1);
+  const p = data?.[0];
+  return p ? { id: p.id as string, nombre: p.nombre as string, apellidos: p.apellidos as string, entidadId: p.entidad_id as string } : null;
+}
+
+/** Quién mira y dónde trabaja. La primera vez que entra, une su cuenta con su ficha por el correo. */
+export const contexto = cache(async (): Promise<Contexto | null> => {
+  const sb = await clienteServidor();
+  const { data } = await sb.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
+  const usuarioId = claims.sub;
+  let persona = await buscarPersona(sb, usuarioId);
+  if (!persona) {
+    await sb.rpc('vincular_cuenta');
+    persona = await buscarPersona(sb, usuarioId);
+  }
+  const base: Contexto = {
+    usuarioId,
+    correo: (claims.email as string | undefined) ?? null,
+    persona,
+    unidad: null,
+    gestiona: false,
+    valida: false,
+    administra: false,
+    consentido: false,
+  };
+  if (!persona) return base;
+
+  const hoyMadrid = hoy();
+  const [{ data: contratos }, { data: consentimientos }, { data: cargos }] = await Promise.all([
+    sb.from('contratos').select('nodo_id,estamento_id,vigente_desde,vigente_hasta').eq('persona_id', persona.id).order('vigente_desde', { ascending: false }),
+    sb.from('consentimientos').select('id').eq('persona_id', persona.id).eq('documento', DOCUMENTO_PRIVACIDAD).is('retirado_en', null).limit(1),
+    sb.from('cargos').select('rol,nodo_id,estamento_id').eq('persona_id', persona.id),
+  ]);
+  base.consentido = (consentimientos ?? []).length > 0;
+  base.administra = (cargos ?? []).some((c) => c.rol === 'administrador');
+  const vigente =
+    (contratos ?? []).find((k) => k.vigente_desde <= hoyMadrid && (!k.vigente_hasta || k.vigente_hasta >= hoyMadrid)) ??
+    (contratos ?? []).find((k) => !k.vigente_hasta || k.vigente_hasta >= hoyMadrid) ??
+    null;
+  if (!vigente) return base;
+
+  const [{ data: nodo }, { data: estamento }] = await Promise.all([
+    sb.from('nodos').select('id,nombre,zona_horaria,padre_id').eq('id', vigente.nodo_id).single(),
+    sb.from('estamentos').select('id,nombre').eq('id', vigente.estamento_id).single(),
+  ]);
+  if (!nodo || !estamento) return base;
+  const { data: padre } = nodo.padre_id ? await sb.from('nodos').select('nombre').eq('id', nodo.padre_id).single() : { data: null };
+  base.unidad = {
+    nodoId: nodo.id,
+    nombre: nodo.nombre,
+    centro: padre?.nombre ?? null,
+    zona: nodo.zona_horaria ?? ZONA_POR_DEFECTO,
+    estamentoId: estamento.id,
+    estamento: estamento.nombre,
+  };
+  const [g, v] = await Promise.all([
+    sb.rpc('puede', { p_capacidad: 'gestionar', p_nodo: nodo.id, p_estamento: estamento.id }),
+    sb.rpc('puede', { p_capacidad: 'validar', p_nodo: nodo.id, p_estamento: estamento.id }),
+  ]);
+  base.gestiona = g.data === true;
+  base.valida = v.data === true;
+  return base;
+});
+
+export function textoUnidad(u: Unidad | null): string {
+  if (!u) return '';
+  return u.centro ? `${u.nombre} · ${u.centro}` : u.nombre;
+}
+
+// ---------- el mes de la unidad ----------
+
+export interface FilaCobertura {
+  fecha: string;
+  clase: 'laborable' | 'fin_de_semana' | 'festivo';
+  festivo: string | null;
+  festivo_sin_revisar: boolean;
+  tipo_turno_id: string;
+  requeridas: number | null;
+  tope: number | null;
+  cubiertas: number;
+  por_cambiar: number;
+  sin_cubrir: number;
+  falta: number;
+  de_mas: number;
+  de_mas_sin_motivo: number;
+  en_lugar_de: string | null;
+  cubierto_por: string | null;
+  reemplazos: number;
+}
+
+export interface DatosMes {
+  anio: number;
+  mes: number;
+  desde: string;
+  hasta: string;
+  calendario: MesCalendario;
+  tipos: TipoCalendario[];
+  filasTipo: FilaTipo[];
+  logicos: TurnoLogico[];
+  personas: FilaPersona[];
+  nombres: Map<string, string>;
+  festivos: Map<string, string>;
+  cobertura: FilaCobertura[];
+  borradores: number;
+  publicados: number;
+  estado: EstadoMes;
+  validacionId: string | null;
+}
+
+export async function leerTurnos(sb: SupabaseClient, u: Unidad, desde: string, hasta: string, personaId?: string): Promise<FilaTurno[]> {
+  let q = sb
+    .from('turnos')
+    .select(COLUMNAS_TURNO)
+    .eq('nodo_id', u.nodoId)
+    .eq('estamento_id', u.estamentoId)
+    .gte('inicio', `${sumarDias(desde, -1)}T00:00:00Z`)
+    .lt('inicio', `${sumarDias(hasta, 2)}T00:00:00Z`)
+    .in('estado', ['borrador', 'publicado', 'realizado', 'fraccionado'])
+    .order('inicio');
+  if (personaId) q = q.eq('persona_id', personaId);
+  const { data, error } = await q.limit(5000);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FilaTurno[];
+}
+
+export async function leerTipos(sb: SupabaseClient, u: Unidad): Promise<FilaTipo[]> {
+  const { data } = await sb.from('tipos_turno').select(`${COLUMNAS_TIPO},estamento_id`).eq('nodo_id', u.nodoId);
+  return ((data ?? []) as Array<FilaTipo & { estamento_id: string | null }>).filter((t) => !t.estamento_id || t.estamento_id === u.estamentoId);
+}
+
+export async function leerPersonas(sb: SupabaseClient): Promise<FilaPersona[]> {
+  const { data } = await sb.from('personas').select('id,nombre,apellidos,activo').order('apellidos');
+  return (data ?? []) as FilaPersona[];
+}
+
+export async function datosDelMes(ctx: Contexto, anio: number, mes: number): Promise<DatosMes> {
+  const u = ctx.unidad!;
+  const sb = await clienteServidor();
+  const { desde, hasta } = rejillaDelMes(anio, mes);
+  const [filas, filasTipo, personas, cob, val] = await Promise.all([
+    leerTurnos(sb, u, desde, hasta),
+    leerTipos(sb, u),
+    leerPersonas(sb),
+    sb.rpc('cobertura', { p_nodo: u.nodoId, p_estamento: u.estamentoId, p_desde: desde, p_hasta: hasta }),
+    sb.from('validaciones').select('id,validado_por,created_at').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId).eq('ejercicio', anio).eq('periodo', mes).limit(1),
+  ]);
+  const logicos = turnosLogicos(filas, u.zona);
+  const nombres = nombresCortos(personas);
+  const tipos = tiposCalendario(filasTipo);
+  const cobertura = ((cob.data ?? []) as FilaCobertura[]).map((c) => ({ ...c, fecha: String(c.fecha).slice(0, 10) }));
+  const festivos = new Map<string, string>();
+  for (const c of cobertura) if (c.festivo) festivos.set(c.fecha, c.festivo);
+  const delMes = logicos.filter((t) => t.fecha >= primerDia(anio, mes) && t.fecha <= ultimoDia(anio, mes));
+  const borradores = delMes.filter((t) => t.estado === 'borrador').length;
+  const publicados = delMes.length - borradores;
+  const validacion = val.data?.[0] as { id: string; validado_por: string; created_at: string } | undefined;
+  let estado: EstadoMes;
+  if (validacion) {
+    const quien = personas.find((p) => p.id === validacion.validado_por);
+    estado = { tipo: 'validado', por: quien ? nombreCompleto(quien) : 'el jefe', el: fechaConAnio(local(validacion.created_at, u.zona).fecha) };
+  } else estado = publicados > 0 ? { tipo: 'tentativo' } : { tipo: 'borrador' };
+  const calendario = calendarioMes(anio, mes, porDia(logicos, (id) => (id ? (nombres.get(id) ?? 'Alguien') : null)), tipos, festivos, estado);
+  return {
+    anio,
+    mes,
+    desde,
+    hasta,
+    calendario,
+    tipos,
+    filasTipo,
+    logicos,
+    personas,
+    nombres,
+    festivos,
+    cobertura,
+    borradores,
+    publicados,
+    estado,
+    validacionId: validacion?.id ?? null,
+  };
+}
+
+/** El mes que se enseña si no se pide otro: el de hoy en la unidad. */
+export function mesActual(zona: string): { anio: number; mes: number; clave: string } {
+  const [a, m] = hoy(zona).split('-').map(Number);
+  return { anio: a, mes: m, clave: claveMes(a, m) };
+}
+
+// ---------- horas del mes ----------
+
+export interface HorasMes {
+  hechas: number;
+  programadas: number;
+  previstas: number;
+  cambioHora: number;
+  porTipo: Array<{ tipo: string; minutos: number }>;
+}
+
+export async function horasDelMes(ctx: Contexto, anio: number, mes: number, mios: TurnoLogico[]): Promise<HorasMes> {
+  const sb = await clienteServidor();
+  const { data } = await sb.from('movimientos').select('tipo,minutos,turno_id').eq('persona_id', ctx.persona!.id).eq('ejercicio', anio).eq('periodo', mes);
+  const filas = (data ?? []) as Array<{ tipo: string; minutos: number; turno_id: string | null }>;
+  const hechas = filas.filter((f) => f.tipo === 'realizado' || f.tipo === 'cambio_hora').reduce((s, f) => s + f.minutos, 0);
+  const cambioHora = filas.filter((f) => f.tipo === 'cambio_hora').reduce((s, f) => s + f.minutos, 0);
+  const ahora = Date.now();
+  let programadas = 0;
+  const porTipo = new Map<string, number>();
+  for (const t of mios) {
+    if (t.fecha < primerDia(anio, mes) || t.fecha > ultimoDia(anio, mes)) continue;
+    for (const tr of t.tramos) {
+      if (tr.personaId !== ctx.persona!.id) continue;
+      const min = Math.round((new Date(tr.finIso).getTime() - new Date(tr.inicioIso).getTime()) / 60_000);
+      porTipo.set(t.tipo, (porTipo.get(t.tipo) ?? 0) + min);
+      if (tr.estado !== 'realizado' && new Date(tr.finIso).getTime() > ahora) programadas += min;
+    }
+  }
+  return { hechas, programadas, previstas: 0, cambioHora, porTipo: [...porTipo.entries()].map(([tipo, minutos]) => ({ tipo, minutos })) };
+}

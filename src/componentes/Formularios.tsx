@@ -1,0 +1,404 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { horas } from '@/lib/formato';
+import { useFocoEnError } from '@/lib/foco';
+import { NOMBRE_AUSENCIA, type TipoAusencia } from '@/lib/turnos';
+import { Banner } from './Banner';
+import { Button } from './Button';
+import { SegmentedControl } from './Controls';
+import { SelectField, TextArea, TextField } from './Field';
+import s from './Formularios.module.css';
+
+const TIPOS_AUSENCIA: TipoAusencia[] = ['vacaciones', 'permiso', 'curso_congreso', 'otro', 'no_disponible'];
+
+export interface OpcionTurno {
+  id: string;
+  /** «Lun 7 dic · M 08:00–15:00» */
+  etiqueta: string;
+}
+
+/** Proponer una permuta (S03): el turno que entrego y el que quiero a cambio. */
+export function FormPermuta({
+  misTurnos,
+  susTurnos,
+  mostrarErrores = false,
+  errorServidor,
+  enviando = false,
+  mioInicial = '',
+  onEnviar,
+  onCancelar,
+}: {
+  /** El turno que ya viene elegido (al pulsar «Proponer una permuta» en uno de mis turnos). */
+  mioInicial?: string;
+  misTurnos: OpcionTurno[];
+  susTurnos: Array<{ persona: string; turnos: OpcionTurno[] }>;
+  /** Para la página de piezas: enseña el estado inválido sin tener que pulsar. */
+  mostrarErrores?: boolean;
+  /** Lo que devuelve el servidor, por ejemplo una solicitud ya pendiente para ese turno. */
+  errorServidor?: string;
+  enviando?: boolean;
+  onEnviar?: (v: { mio: string; suyo: string; mensaje: string }) => void;
+  onCancelar?: () => void;
+}) {
+  const [mio, setMio] = useState(mioInicial);
+  const [suyo, setSuyo] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [intentado, setIntentado] = useState(mostrarErrores);
+  const [fallos, setFallos] = useState(0);
+  const formRef = useFocoEnError(fallos);
+  const errMio = intentado && !mio ? 'Elige el turno que entregas.' : undefined;
+  const errSuyo = intentado && !suyo ? 'Elige el turno que quieres a cambio.' : undefined;
+
+  function enviar(e: FormEvent) {
+    e.preventDefault();
+    setIntentado(true);
+    if (mio && suyo) onEnviar?.({ mio, suyo, mensaje: mensaje.trim() });
+    else setFallos((n) => n + 1);
+  }
+
+  return (
+    <form ref={formRef} className={s.form} noValidate onSubmit={enviar} aria-label="Proponer permuta">
+      {errorServidor ? (
+        <Banner tone="danger" live>
+          {errorServidor}
+        </Banner>
+      ) : null}
+      <SelectField label="Tu turno" required value={mio} onChange={(e) => setMio(e.target.value)} error={errMio}>
+        <option value="">Elige un turno tuyo</option>
+        {misTurnos.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.etiqueta}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Lo cambias por"
+        required
+        value={suyo}
+        onChange={(e) => setSuyo(e.target.value)}
+        error={errSuyo}
+        hint="Solo aparecen turnos que no rompen las reglas de descanso de ninguno de los dos."
+      >
+        <option value="">Elige el turno de un compañero</option>
+        {susTurnos.map((g) => (
+          <optgroup key={g.persona} label={g.persona}>
+            {g.turnos.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.etiqueta}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </SelectField>
+      <TextArea label="Mensaje (opcional)" rows={2} value={mensaje} onChange={(e) => setMensaje(e.target.value)} placeholder="Tengo médico el lunes por la mañana." />
+      <div className={s.botones}>
+        <Button variant="secondary" onClick={onCancelar}>
+          Cancelar
+        </Button>
+        <Button type="submit" variant="primary" loading={enviando}>
+          Proponer permuta
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Pedir una ausencia (S07). Pedirla no quita turnos: si la aprueban, los que caen en esas fechas
+ * quedan por cambiar. Los compañeros solo ven que no estás disponible, nunca el tipo ni el detalle.
+ */
+export function FormAusencia({
+  turnosEnFechas = [],
+  onEnviar,
+}: {
+  /** Turnos que la persona tiene en las fechas elegidas: «Mar 29 dic · T 15:00–22:00». */
+  turnosEnFechas?: string[];
+  onEnviar?: (v: { tipo: TipoAusencia; desde: string; hasta: string; detalle: string }) => void;
+}) {
+  const [tipo, setTipo] = useState<TipoAusencia>('vacaciones');
+  const [desde, setDesde] = useState('2026-12-28');
+  const [hasta, setHasta] = useState('2026-12-31');
+  const [detalle, setDetalle] = useState('');
+  const [intentado, setIntentado] = useState(false);
+  const [fallos, setFallos] = useState(0);
+  const formRef = useFocoEnError(fallos);
+  const conDetalle = tipo !== 'no_disponible';
+  const faltaDetalle = tipo === 'otro' && detalle.trim().length < 3;
+  const errFechas = desde && hasta && hasta < desde ? 'La fecha final no puede ser anterior a la inicial.' : undefined;
+  const errDetalle = intentado && faltaDetalle ? 'Escribe qué es.' : undefined;
+  const uno = turnosEnFechas.length === 1;
+  return (
+    <form
+      ref={formRef}
+      className={s.form}
+      noValidate
+      aria-label="Pedir una ausencia"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setIntentado(true);
+        if (errFechas || faltaDetalle) {
+          setFallos((n) => n + 1);
+          return;
+        }
+        onEnviar?.({ tipo, desde, hasta, detalle: conDetalle ? detalle.trim() : '' });
+      }}
+    >
+      <SelectField
+        label="Tipo"
+        value={tipo}
+        onChange={(e) => setTipo(e.target.value as TipoAusencia)}
+        hint={
+          tipo === 'no_disponible'
+            ? 'También para una baja. No se pide el motivo.'
+            : 'Tus compañeros solo verán que no estás disponible esos días, sin el tipo ni el detalle.'
+        }
+      >
+        {TIPOS_AUSENCIA.map((x) => (
+          <option key={x} value={x}>
+            {NOMBRE_AUSENCIA[x]}
+          </option>
+        ))}
+      </SelectField>
+      <div className={s.par}>
+        <TextField label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} required />
+        <TextField label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} required error={errFechas} />
+      </div>
+      {conDetalle ? (
+        <TextField
+          label={tipo === 'otro' ? 'Qué es' : 'Qué es (opcional)'}
+          required={tipo === 'otro'}
+          maxLength={200}
+          value={detalle}
+          onChange={(e) => setDetalle(e.target.value)}
+          error={errDetalle}
+          hint={tipo === 'curso_congreso' ? 'Por ejemplo, el nombre del curso o del congreso. Lo veis solo tú y tu jefe.' : 'Lo veis solo tú y tu jefe.'}
+        />
+      ) : null}
+      {turnosEnFechas.length ? (
+        <Banner tone="warning" title={uno ? 'Tienes un turno en esas fechas' : `Tienes ${turnosEnFechas.length} turnos en esas fechas`}>
+          <ul className={s.turnos}>
+            {turnosEnFechas.map((x) => (
+              <li key={x} className="num">
+                {x}
+              </li>
+            ))}
+          </ul>
+          {uno
+            ? 'Pedir la ausencia no lo quita. Si te la aprueban, quedará por cambiar y tu jefe recibirá el aviso.'
+            : 'Pedir la ausencia no los quita. Si te la aprueban, quedarán por cambiar y tu jefe recibirá el aviso.'}
+        </Banner>
+      ) : null}
+      <div className={s.botones}>
+        <Button type="submit" variant="primary">
+          Pedir ausencia
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Corregir las horas de un turno ya hecho (S08): entrada y salida reales, con motivo. */
+export function FormHoras({
+  inicio,
+  fin,
+  onEnviar,
+}: {
+  inicio: string;
+  fin: string;
+  onEnviar?: (v: { inicio: string; fin: string; motivo: string }) => void;
+}) {
+  const [entrada, setEntrada] = useState(inicio);
+  const [salida, setSalida] = useState(fin);
+  const [motivo, setMotivo] = useState('');
+  const [aviso, setAviso] = useState<string>();
+  const [errMotivo, setErrMotivo] = useState<string>();
+  const [fallos, setFallos] = useState(0);
+  const formRef = useFocoEnError(fallos);
+  return (
+    <form
+      ref={formRef}
+      className={s.form}
+      noValidate
+      aria-label="Corregir horas"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (entrada === inicio && salida === fin) {
+          setAviso('No has cambiado ninguna hora.');
+          return;
+        }
+        if (motivo.trim().length < 3) {
+          setErrMotivo('Explica en pocas palabras por qué cambian las horas.');
+          setFallos((n) => n + 1);
+          return;
+        }
+        onEnviar?.({ inicio: entrada, fin: salida, motivo: motivo.trim() });
+      }}
+    >
+      {aviso ? (
+        <Banner tone="info" live>
+          {aviso}
+        </Banner>
+      ) : null}
+      <div className={s.par}>
+        <TextField label="Entrada" type="time" value={entrada} onChange={(e) => {
+            setEntrada(e.target.value);
+            setAviso(undefined);
+          }} />
+        <TextField
+          label="Salida"
+          type="time"
+          value={salida}
+          onChange={(e) => {
+            setSalida(e.target.value);
+            setAviso(undefined);
+          }}
+          hint="Si sales al día siguiente, se cuenta solo."
+        />
+      </div>
+      <TextArea
+        label="Motivo"
+        rows={2}
+        required
+        value={motivo}
+        onChange={(e) => {
+          setMotivo(e.target.value);
+          setErrMotivo(undefined);
+        }}
+        error={errMotivo}
+        placeholder="Me quedé a terminar un ingreso."
+      />
+      <div className={s.botones}>
+        <Button type="submit" variant="primary">
+          Enviar corrección
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** «4», «1,5», «2.5» o «2:30» a minutos; vacío o mal escrito, null. */
+export function minutosDeTexto(texto: string): number | null {
+  const v = texto.trim().replace(/\s*h$/i, '');
+  const dec = /^(\d{1,3})(?:[,.](\d{1,2}))?$/.exec(v);
+  if (dec) return Math.round((Number(dec[1]) + (dec[2] ? Number(`0.${dec[2]}`) : 0)) * 60);
+  const hm = /^(\d{1,3}):([0-5]\d)$/.exec(v);
+  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+  return null;
+}
+
+/**
+ * El jefe apunta horas en el saldo de una persona (S16, S20): horas que no salen de un turno, como
+ * una guardia que se paga con horas de más o las que se dan por otras funciones, con su concepto.
+ * Restar sirve para corregir un apunte: el libro de horas no se borra.
+ */
+export function FormApunteHoras({
+  personas = [],
+  persona: fija,
+  hoy,
+  errorServidor,
+  onApuntar,
+}: {
+  personas?: Array<{ id: string; nombre: string }>;
+  /** Abierto desde la ficha de alguien: ya se sabe a quién. */
+  persona?: { id: string; nombre: string };
+  /** Día por defecto, AAAA-MM-DD. */
+  hoy: string;
+  /** Lo que devuelve el servidor, por ejemplo un mes ya cerrado. */
+  errorServidor?: string;
+  onApuntar?: (v: { personaId: string; fecha: string; minutos: number; concepto: string }) => void;
+}) {
+  const [personaId, setPersonaId] = useState(fija?.id ?? '');
+  const [fecha, setFecha] = useState(hoy);
+  const [cantidad, setCantidad] = useState('');
+  const [sentido, setSentido] = useState<'sumar' | 'restar'>('sumar');
+  const [concepto, setConcepto] = useState('');
+  const [intentado, setIntentado] = useState(false);
+  const [fallos, setFallos] = useState(0);
+  const formRef = useFocoEnError(fallos);
+
+  const minutos = minutosDeTexto(cantidad);
+  const nombre = fija?.nombre ?? personas.find((p) => p.id === personaId)?.nombre;
+  const errPersona = intentado && !personaId ? 'Elige a quién apuntas las horas.' : undefined;
+  const errFecha = intentado && !fecha ? 'Elige el día.' : undefined;
+  const errHoras = intentado && !minutos ? 'Escribe las horas: por ejemplo, 4, 1,5 o 2:30.' : undefined;
+  const errConcepto = intentado && concepto.trim().length < 3 ? 'Escribe el concepto: lo verá la persona en su saldo.' : undefined;
+
+  return (
+    <form
+      ref={formRef}
+      className={s.form}
+      noValidate
+      aria-label="Apuntar horas"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        setIntentado(true);
+        if (!personaId || !fecha || !minutos || concepto.trim().length < 3) {
+          setFallos((n) => n + 1);
+          return;
+        }
+        onApuntar?.({ personaId, fecha, minutos: sentido === 'sumar' ? minutos : -minutos, concepto: concepto.trim() });
+      }}
+    >
+      {errorServidor ? (
+        <Banner tone="danger" live>
+          {errorServidor}
+        </Banner>
+      ) : null}
+      {fija ? null : (
+        <SelectField label="Persona" required value={personaId} onChange={(e) => setPersonaId(e.target.value)} error={errPersona}>
+          <option value="">Elige a quién</option>
+          {personas.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      <SegmentedControl
+        label="Sumar o restar horas"
+        items={[
+          { value: 'sumar', label: 'Sumar' },
+          { value: 'restar', label: 'Restar' },
+        ]}
+        value={sentido}
+        onValueChange={(v) => setSentido(v as 'sumar' | 'restar')}
+      />
+      <div className={s.par}>
+        <TextField
+          label="Horas"
+          required
+          inputMode="decimal"
+          autoComplete="off"
+          value={cantidad}
+          onChange={(e) => setCantidad(e.target.value)}
+          error={errHoras}
+          hint="Por ejemplo, 4, 1,5 o 2:30."
+        />
+        <TextField label="Día" type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} error={errFecha} hint="Decide el mes en que cuenta." />
+      </div>
+      <TextArea
+        label="Concepto"
+        rows={2}
+        required
+        maxLength={500}
+        value={concepto}
+        onChange={(e) => setConcepto(e.target.value)}
+        error={errConcepto}
+        placeholder="Guardia con traslado: se pagan 4 h más."
+      />
+      <p className={s.resumen} aria-live="polite">
+        {minutos && nombre
+          ? `${sentido === 'sumar' ? 'Suma' : 'Resta'} ${horas(minutos)} ${sentido === 'sumar' ? 'al' : 'del'} saldo de ${nombre}.`
+          : sentido === 'restar'
+            ? 'Restar sirve para corregir un apunte: el libro de horas no se borra.'
+            : ''}
+      </p>
+      <div className={s.botones}>
+        <Button type="submit" variant="primary">
+          Apuntar horas
+        </Button>
+      </div>
+    </form>
+  );
+}

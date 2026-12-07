@@ -1,0 +1,293 @@
+.planilla {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.barraTexto {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* La hoja no cabe en un móvil: se desplaza dentro de su marco y la página no. El marco es el
+   contenedor de los textos ocultos para lectores de pantalla, que si no ensancharían la página. */
+.marco {
+  position: relative;
+  overflow-x: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-alt);
+}
+
+.marco:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* La hoja: A4 apaisada en proporción, en claro siempre (data-tema="claro"). */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 1080px;
+  min-height: 764px;
+  margin-inline: auto;
+  padding: 28px 32px 22px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+}
+
+.cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+}
+
+.cabTitulo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unidad {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.mes {
+  font-size: 34px;
+  line-height: 38px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.mesNombre {
+  text-transform: capitalize;
+}
+
+.anio {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.leyendaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.leyendaHora {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+  margin: -4px;
+  table-layout: fixed;
+}
+
+.diaSemana {
+  padding: 2px 8px 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.dia {
+  height: 112px;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  vertical-align: top;
+}
+
+.finde {
+  background: var(--color-bg);
+}
+
+.festivo {
+  border-color: color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+  background: var(--color-warning-soft);
+}
+
+.fuera {
+  border-style: dashed;
+  background: transparent;
+}
+
+.fuera .lineas {
+  opacity: 0.7;
+}
+
+.diaCab {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.num {
+  flex: none;
+  font-size: 15px;
+  line-height: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.fuera .num {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.festivoNombre {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-warning);
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* La etiqueta en la primera columna y los nombres en la segunda: quien sigue un turno partido
+   queda debajo del primero, alineado con él. */
+.linea {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1px 6px;
+  min-width: 0;
+}
+
+.quien {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.destacado {
+  font-weight: 650;
+}
+
+.sinCubrir {
+  color: var(--color-danger);
+  font-style: italic;
+}
+
+.hora {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.relevo {
+  grid-column: 2;
+}
+
+.pie {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: auto;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  .noImprimir {
+    display: none !important;
+  }
+
+  .marco {
+    overflow: visible;
+    padding: 0;
+    background: none;
+  }
+
+  .hoja {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .dia {
+    height: 98px;
+  }
+}

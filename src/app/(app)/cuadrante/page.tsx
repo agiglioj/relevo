@@ -1,0 +1,76 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { FileUp } from 'lucide-react';
+import { AppBar } from '@/componentes/AppBar';
+import { contexto, datosDelMes, mesActual, textoUnidad } from '@/lib/datos';
+import { claveMes, fechaConAnio, fechaCorta, hoy, leerMes, primerDia, ultimoDia } from '@/lib/fechas';
+import { NavMes } from '../NavMes';
+import { HojaMes } from './HojaMes';
+import { Gestion, type AvisoCobertura } from './Gestion';
+import s from '../app.module.css';
+
+export const metadata: Metadata = { title: 'Cuadrante · Relevo' };
+
+// El cuadrante de la unidad (S02): el calendario del mes, igual que la hoja que se imprime o se
+// descarga. Quien gestiona ve también los borradores, lo que falta o sobra, publica y valida.
+export default async function Cuadrante({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+  const ctx = (await contexto())!;
+  const u = ctx.unidad!;
+  const { anio, mes } = leerMes((await searchParams).mes) ?? mesActual(u.zona);
+  const datos = await datosDelMes(ctx, anio, mes);
+  const siglas = new Map(datos.tipos.map((t) => [t.tipo, t.sigla]));
+  const p = primerDia(anio, mes);
+  const f = ultimoDia(anio, mes);
+  const avisos: AvisoCobertura[] = datos.cobertura
+    .filter((c) => c.fecha >= p && c.fecha <= f && (c.falta > 0 || c.de_mas_sin_motivo > 0))
+    .map((c) => ({
+      fecha: c.fecha,
+      texto: `${fechaCorta(c.fecha)}: ${siglas.get(c.tipo_turno_id) ?? 'turno'} ${c.falta > 0 ? `falta ${c.falta}` : `sobra ${c.de_mas_sin_motivo}`}`,
+    }));
+  const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
+  return (
+    <>
+      <AppBar title="Cuadrante" subtitle={textoUnidad(u)} className="no-imprimir" />
+      <main className={`${s.contenido} ${s.ancho}`}>
+        <NavMes
+          ruta="/cuadrante"
+          anio={anio}
+          mes={mes}
+          extra={
+            ctx.gestiona ? (
+              <Link className={s.botonEnlace} href="/cuadrante/importar">
+                <FileUp aria-hidden="true" /> Importar planilla
+              </Link>
+            ) : null
+          }
+        />
+        {ctx.gestiona ? (
+          <Gestion
+            nodo={u.nodoId}
+            estamento={u.estamentoId}
+            anio={anio}
+            mes={mes}
+            desde={p}
+            hasta={f}
+            borradores={datos.borradores}
+            publicados={datos.publicados}
+            estado={datos.estado}
+            validacionId={datos.validacionId}
+            puedeValidar={ctx.valida}
+            avisos={avisos}
+            festivosSinRevisar={festivosSinRevisar}
+          />
+        ) : null}
+        <HojaMes
+          mes={datos.calendario}
+          tipos={datos.tipos}
+          unidad={textoUnidad(u)}
+          generado={fechaConAnio(hoy(u.zona))}
+          descarga={`/api/planilla?mes=${claveMes(anio, mes)}`}
+          vacio={!datos.logicos.some((t) => t.fecha >= p && t.fecha <= f)}
+          gestiona={ctx.gestiona}
+        />
+      </main>
+    </>
+  );
+}

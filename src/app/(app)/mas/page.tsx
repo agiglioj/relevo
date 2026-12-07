@@ -1,0 +1,88 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { CalendarHeart, CalendarPlus, ChevronRight, FileUp, LogOut, Palette } from 'lucide-react';
+import { AppBar } from '@/componentes/AppBar';
+import { contexto, textoUnidad } from '@/lib/datos';
+import s from '../app.module.css';
+
+export const metadata: Metadata = { title: 'Más · Relevo' };
+
+export default async function Mas() {
+  const ctx = (await contexto())!;
+  const p = ctx.persona!;
+  return (
+    <>
+      <AppBar title="Más" subtitle={textoUnidad(ctx.unidad)} />
+      <main className={s.contenido}>
+        <div className={s.tarjeta}>
+          <p className={s.texto}>
+            <strong>
+              {p.nombre} {p.apellidos}
+            </strong>
+          </p>
+          <p className={s.suave}>
+            {ctx.correo}
+            {ctx.unidad ? ` · ${ctx.unidad.estamento}` : ''}
+            {ctx.administra ? ' · Administración' : ctx.gestiona ? ' · Gestiona el cuadrante' : ''}
+          </p>
+        </div>
+        <ul className={s.menu}>
+          <li>
+            <Link className={s.menuItem} href="/calendario">
+              <CalendarPlus aria-hidden="true" />
+              <span className={s.menuTexto}>
+                <span>Tus turnos en el calendario del móvil</span>
+                <span>Google, Apple u Outlook, con un enlace que se actualiza solo</span>
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </li>
+          <li>
+            <Link className={s.menuItem} href="/festivos">
+              <CalendarHeart aria-hidden="true" />
+              <span className={s.menuTexto}>
+                <span>Festivos</span>
+                <span>Los que cuentan en la unidad este año</span>
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </li>
+          {ctx.gestiona ? (
+            <li>
+              <Link className={s.menuItem} href="/cuadrante/importar">
+                <FileUp aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Importar la planilla</span>
+                  <span>El Excel de la unidad entra como borrador</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </li>
+          ) : null}
+          {ctx.administra ? (
+            <li>
+              <Link className={s.menuItem} href="/componentes">
+                <Palette aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Piezas del diseño</span>
+                  <span>Para revisar el sistema de diseño</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </li>
+          ) : null}
+          <li>
+            <form action="/salir" method="post">
+              <button type="submit" className={s.menuItem}>
+                <LogOut aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Salir</span>
+                </span>
+              </button>
+            </form>
+          </li>
+        </ul>
+      </main>
+    </>
+  );
+}

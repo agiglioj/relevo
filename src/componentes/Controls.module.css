@@ -1,0 +1,216 @@
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--size-control-md);
+  padding: var(--space-2) 0;
+}
+
+.switchRow {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.texts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.off {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.desc {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text-muted);
+}
+
+.checkbox {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1.5px solid var(--color-border-input);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-on-accent);
+  cursor: pointer;
+}
+
+.checkbox[data-state='checked'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.checkbox:disabled {
+  background: var(--color-surface-alt);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+
+.indicator {
+  display: grid;
+  place-items: center;
+}
+
+.checkbox svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-input);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease);
+}
+
+.switch[data-state='checked'] {
+  background: var(--color-accent);
+}
+
+.switch:disabled {
+  background: var(--color-border);
+  cursor: not-allowed;
+}
+
+.thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(3px);
+  transition: transform var(--motion-fast) var(--ease);
+}
+
+.thumb[data-state='checked'] {
+  transform: translateX(21px);
+}
+
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segment svg {
+  width: 16px;
+  height: 16px;
+}
+
+.segment:hover:not([data-state='on']) {
+  color: var(--color-text);
+}
+
+.segment[data-state='on'] {
+  background: var(--color-surface);
+  border-color: var(--color-border-input);
+  color: var(--color-text);
+}
+
+.contador {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  height: var(--size-control-md);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.contador:focus-within {
+  border-color: var(--color-accent);
+}
+
+.contBtn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.contBtn:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+}
+
+.contBtn:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.contBtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.contNum {
+  width: 40px;
+  padding: 0;
+  border: 0;
+  border-inline: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.contNum::-webkit-outer-spin-button,
+.contNum::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.contadorOff {
+  background: var(--color-surface-alt);
+}

@@ -1,0 +1,148 @@
+.festivos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.titulo {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: 600;
+}
+
+.subtitulo {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.fila {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fila:last-child {
+  border-bottom: 0;
+}
+
+.descartado .nombre,
+.descartado .dia {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.fecha {
+  display: flex;
+  flex-direction: column;
+}
+
+.dia {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.nota {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.nombre {
+  min-width: 0;
+}
+
+.insignias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.anadir {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-input);
+  border-radius: var(--radius-md);
+}
+
+.anadirTitulo {
+  font-weight: 600;
+}
+
+.anadirCampos {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.anadirBoton {
+  margin-top: calc(var(--leading-sm) + var(--space-1));
+}
+
+.fuente {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+@media (max-width: 640px) {
+  .fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .nombre {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .insignias {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .acciones {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .anadirCampos {
+    grid-template-columns: 1fr;
+  }
+
+  .anadirBoton {
+    margin-top: 0;
+    justify-self: start;
+  }
+}
