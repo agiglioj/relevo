@@ -17,7 +17,18 @@ export interface DiaMio {
   hoy: boolean;
   festivo: boolean;
   nombreFestivo?: string;
-  turnos: Array<{ sigla: string; color: ColorTurno; nombre: string; pendiente: boolean; inicio: string; fin: string; diaSiguiente: boolean; borrador: boolean }>;
+  turnos: Array<{
+    sigla: string;
+    color: ColorTurno;
+    nombre: string;
+    pendiente: boolean;
+    inicio: string;
+    fin: string;
+    diaSiguiente: boolean;
+    borrador: boolean;
+    /** Lo de varios días de la agenda: «desde las 09:00», «todo el día», «hasta las 18:00». */
+    texto?: string;
+  }>;
 }
 
 export function MiMes({ titulo, semanas, hoy, anterior, siguiente }: { titulo: string; semanas: DiaMio[][]; hoy: string; anterior: string; siguiente: string }) {
@@ -60,8 +71,12 @@ export function MiMes({ titulo, semanas, hoy, anterior, siguiente }: { titulo: s
                 <li key={i} className={s.acciones}>
                   <EtiquetaTurno sigla={t.sigla} color={t.color} nombre={t.nombre} pendiente={t.pendiente} />
                   <span className="num">
-                    {t.inicio}–{t.fin}
-                    {t.diaSiguiente ? ' (día siguiente)' : ''}
+                    {t.texto ?? (
+                      <>
+                        {t.inicio}–{t.fin}
+                        {t.diaSiguiente ? ' (día siguiente)' : ''}
+                      </>
+                    )}
                   </span>
                   {t.borrador ? <span className={s.suave}>Borrador, sin publicar</span> : null}
                 </li>
