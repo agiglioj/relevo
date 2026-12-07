@@ -5,10 +5,10 @@ import { AppBar } from '@/componentes/AppBar';
 import { contexto, datosDelMes, mesActual, textoUnidad } from '@/lib/datos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
-import { CambiosDirectos, type TurnoCambio } from './CambiosDirectos';
+import type { TurnoCambio } from './HojaTurno';
+import { PanelCuadrante, type DatosCambios } from './PanelCuadrante';
 import { claveMes, fechaConAnio, fechaCorta, hoy, leerMes, primerDia, ultimoDia } from '@/lib/fechas';
 import { NavMes } from '../NavMes';
-import { HojaMes } from './HojaMes';
 import { Gestion, type AvisoCobertura } from './Gestion';
 import s from '../app.module.css';
 
@@ -31,7 +31,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
       texto: `${fechaCorta(c.fecha)}: ${siglas.get(c.tipo_turno_id) ?? 'turno'} ${c.falta > 0 ? `falta ${c.falta}` : `sobra ${c.de_mas_sin_motivo}`}`,
     }));
   // Para los cambios directos: los turnos del mes con sus tramos y quién puede hacerlos.
-  let cambios: { turnos: TurnoCambio[]; personas: Array<{ id: string; nombre: string }>; dia: string } | null = null;
+  let cambios: DatosCambios | null = null;
   if (ctx.gestiona) {
     const sb = await clienteServidor();
     const { data: contratos } = await sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId);
@@ -40,13 +40,16 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
     const hoyU = hoy(u.zona);
     cambios = {
       dia: hoyU >= p && hoyU <= f ? hoyU : p,
+      zona: u.zona,
+      desde: p,
+      hasta: f,
       personas: datos.personas
         .filter((x) => ids.has(x.id) && x.activo)
         .map((x) => ({ id: x.id, nombre: nombreCompleto(x) }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      // Todos los que pinta el calendario, también los días de otro mes de la primera y la última semana.
       turnos: datos.logicos
-        .filter((t) => t.fecha >= p && t.fecha <= f)
-        .map((t) => {
+        .map((t): TurnoCambio => {
           const tt = tipoDe.get(t.tipo);
           return {
             puesto: t.puesto,
@@ -103,7 +106,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
             festivosSinRevisar={festivosSinRevisar}
           />
         ) : null}
-        <HojaMes
+        <PanelCuadrante
           mes={datos.calendario}
           tipos={datos.tipos}
           unidad={textoUnidad(u)}
@@ -111,8 +114,8 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
           descarga={`/api/planilla?mes=${claveMes(anio, mes)}`}
           vacio={!datos.logicos.some((t) => t.fecha >= p && t.fecha <= f)}
           gestiona={ctx.gestiona}
+          cambios={cambios}
         />
-        {cambios ? <CambiosDirectos turnos={cambios.turnos} personas={cambios.personas} zona={u.zona} diaInicial={cambios.dia} desde={p} hasta={f} /> : null}
       </main>
     </>
   );

@@ -344,10 +344,25 @@ function responderFilas(req, res, filas, estado = 200, extra = {}) {
   }
   return enviar(res, estado, filas, extra);
 }
-function valorSql(v) {
+function valorSql(v, esArreglo = false) {
   if (v === null || v === undefined) return null;
+  // Como PostgREST: una lista JSON en una columna de tipo arreglo (smallint[], text[]) entra como arreglo.
+  if (esArreglo && Array.isArray(v)) return v;
   if (typeof v === 'object') return JSON.stringify(v);
   return v;
+}
+
+const arreglos = new Map();
+/** Las columnas de una tabla que son arreglos de Postgres. */
+async function columnasArreglo(rel) {
+  if (!arreglos.has(rel)) {
+    const r = await pool.query(
+      "select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 and data_type = 'ARRAY'",
+      [rel],
+    );
+    arreglos.set(rel, new Set(r.rows.map((x) => x.column_name)));
+  }
+  return arreglos.get(rel);
 }
 
 async function tabla(req, res, rel, url) {
@@ -373,13 +388,14 @@ async function tabla(req, res, rel, url) {
   if (req.method === 'POST') {
     const cuerpo = await leerCuerpo(req);
     const filas = Array.isArray(cuerpo) ? cuerpo : [cuerpo];
+    const enArreglo = await columnasArreglo(rel);
     const cols = [...new Set(filas.flatMap((f) => Object.keys(f)))];
     const valores = filas.map(
       (f) =>
         `(${cols
           .map((k) => {
             if (!(k in f)) return 'default';
-            params.push(valorSql(f[k]));
+            params.push(valorSql(f[k], enArreglo.has(k)));
             return `$${params.length}`;
           })
           .join(', ')})`,
@@ -402,8 +418,9 @@ async function tabla(req, res, rel, url) {
   }
   if (req.method === 'PATCH') {
     const cuerpo = (await leerCuerpo(req)) ?? {};
+    const enArreglo = await columnasArreglo(rel);
     const sets = Object.entries(cuerpo).map(([k, v]) => {
-      params.push(valorSql(v));
+      params.push(valorSql(v, enArreglo.has(k)));
       return `${id(k)} = $${params.length}`;
     });
     const donde = filtros(url, params);

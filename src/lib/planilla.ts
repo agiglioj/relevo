@@ -99,6 +99,8 @@ export interface TramoLeido {
 }
 
 export interface TurnoLeido {
+  /** En Relevo, el turno entero (el original si va por tramos); en una planilla leída, no hay. */
+  id?: string;
   tipo: string;
   /** Uno si el turno no va partido. */
   tramos: TramoLeido[];
@@ -643,6 +645,8 @@ export interface TramoCalendario {
 
 /** Un turno del día: su tipo y quién lo hace; si va partido, cada tramo con su hora. */
 export interface LineaCalendario {
+  /** El turno entero en Relevo, para abrirlo desde el calendario. */
+  id?: string;
   tipo: TipoCalendario;
   tramos: TramoCalendario[];
 }
@@ -696,7 +700,7 @@ export function calendarioMes(
       const lineas: LineaCalendario[] = [];
       for (const t of tipos) {
         for (const turno of turnos.filter((x) => x.tipo === t.tipo)) {
-          lineas.push({ tipo: t, tramos: turno.tramos.map((tr) => ({ persona: tr.persona, inicio: tr.inicio, fin: tr.fin })) });
+          lineas.push({ id: turno.id, tipo: t, tramos: turno.tramos.map((tr) => ({ persona: tr.persona, inicio: tr.inicio, fin: tr.fin })) });
         }
       }
       semana.push({

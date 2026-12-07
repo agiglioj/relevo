@@ -123,6 +123,7 @@ export function porDia(logicos: TurnoLogico[], nombre: (id: string | null) => st
   const m = new Map<string, TurnoLeido[]>();
   for (const t of logicos) {
     const leido: TurnoLeido = {
+      id: t.puesto,
       tipo: t.tipo,
       tramos: t.tramos.map((tr) => ({ persona: nombre(tr.personaId), franjas: [], inicio: tr.inicio, fin: tr.fin, diaSiguiente: tr.diaSiguiente })),
     };

@@ -53,7 +53,8 @@ ok(cambio === '2', 'en la base quedan los dos turnos de la permuta, publicados',
 // Las horas: la tarea periódica marca como hechos los turnos ya pasados.
 execSync(`psql -h /tmp -U postgres -d demo -Atc "select public.tareas_periodicas()"`);
 await coll.page.goto(`${BASE}/mi-horario?mes=2026-12`);
-const horas = await coll.page.getByText('Hechas hasta hoy').count();
+await coll.page.waitForLoadState('networkidle');
+const horas = await coll.page.getByText('Realizadas', { exact: true }).count();
 ok(horas === 1, 'las horas hechas de diciembre aparecen en Mi horario', horas);
 await captura(coll.page, '16-movil-horas');
 

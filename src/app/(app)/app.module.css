@@ -118,6 +118,49 @@
   background: var(--color-surface);
 }
 
+/* Una tarjeta que se abre entera (un turno del día en el cuadrante). */
+.tarjetaBoton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  align-items: center;
+  width: 100%;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tarjetaBoton > :not(.chevron) {
+  grid-column: 1;
+}
+
+.tarjetaBoton .chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.tarjetaBoton:hover {
+  background: var(--color-surface-alt);
+}
+
+.tarjetaBoton:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tramosDia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+
 .menu {
   display: flex;
   flex-direction: column;

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { AppBar } from '@/componentes/AppBar';
 import { contexto, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
 import { hoy } from '@/lib/fechas';
+import { COLUMNAS_FIJO, fijoDeFila, type FilaFijo } from '@/lib/fijos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { EditorSecuencias, type CicloVista, type RotacionVista } from './EditorSecuencias';
@@ -10,19 +11,21 @@ import s from '../app.module.css';
 
 export const metadata: Metadata = { title: 'Secuencias · Relevo' };
 
-// Secuencias (S19): patrones de turnos que se repiten, quién sigue cada uno desde qué día y la
-// generación del cuadrante en borrador, que solo rellena los huecos de la cobertura.
+// Secuencias (S19): patrones de turnos que se repiten, quién sigue cada uno desde qué día, los turnos
+// fijos de quien tiene un régimen propio y la generación del cuadrante en borrador (primero los fijos,
+// después las secuencias), que solo rellena los huecos de la cobertura.
 export default async function Secuencias() {
   const ctx = (await contexto())!;
   if (!ctx.gestiona) redirect('/mi-horario');
   const u = ctx.unidad!;
   const sb = await clienteServidor();
-  const [tipos, personas, { data: ciclos }, { data: rotaciones }, { data: contratos }] = await Promise.all([
+  const [tipos, personas, { data: ciclos }, { data: rotaciones }, { data: contratos }, { data: fijos }] = await Promise.all([
     leerTipos(sb, u),
     leerPersonas(sb),
     sb.from('ciclos').select('id,nombre,estamento_id,activo').eq('nodo_id', u.nodoId).order('created_at'),
     sb.from('rotaciones').select('id,persona_id,ciclo_id,ancla,desde,hasta').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId).order('desde'),
     sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId),
+    sb.from('fijos').select(COLUMNAS_FIJO).eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId).eq('activo', true).order('prioridad').order('created_at'),
   ]);
   const susCiclos = (ciclos ?? []).filter((c) => !c.estamento_id || c.estamento_id === u.estamentoId);
   const { data: pasos } = susCiclos.length
@@ -53,12 +56,16 @@ export default async function Secuencias() {
       <AppBar title="Secuencias" subtitle={textoUnidad(u)} />
       <main className={s.contenido}>
         <p className={s.suave}>
-          Una secuencia es un patrón que se repite, como una guardia cada tres días. Se asigna a cada persona desde un día, y con eso se genera el cuadrante en borrador. La generación solo rellena los huecos de la cobertura: nunca toca lo que ya está puesto ni lo publicado.
+          Una secuencia es un patrón que se repite, como una guardia cada tres días; un turno fijo es lo que alguien hace siempre que se da un día, como todos los martes. Con las dos cosas se genera el cuadrante en borrador, que solo rellena los huecos de la cobertura: nunca toca lo que ya está puesto ni lo publicado.
         </p>
         <EditorSecuencias
           tipos={tipos.filter((t) => t.activo).map((t) => ({ id: t.id, sigla: t.sigla, color: t.color, nombre: t.nombre }))}
+          tiposFijo={tipos
+            .filter((t) => t.activo)
+            .map((t) => ({ id: t.id, sigla: t.sigla, nombre: t.nombre, inicio: t.inicio_local.slice(0, 5), minutos: t.minutos }))}
           ciclos={vistas}
           rotaciones={rots}
+          fijos={((fijos ?? []) as FilaFijo[]).map(fijoDeFila)}
           equipo={equipo}
           configura={ctx.configura}
           entidad={ctx.persona!.entidadId}

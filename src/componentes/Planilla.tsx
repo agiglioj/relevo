@@ -50,12 +50,12 @@ function EstadoHoja({ estado }: { estado: EstadoMes }) {
   );
 }
 
-function Linea({ linea }: { linea: LineaCalendario }) {
+function Linea({ linea, dia, onElegir }: { linea: LineaCalendario; dia: string; onElegir?: (id: string) => void }) {
   const { tipo, tramos } = linea;
   const partido = tramos.length > 1;
   const [primero, ...resto] = tramos;
-  return (
-    <li className={s.linea}>
+  const contenido = (
+    <>
       <EtiquetaTurno sigla={tipo.sigla} color={tipo.color} nombre={tipo.nombre} size="sm" />
       <span className={cx(s.quien, tipo.destacado && s.destacado, !primero.persona && s.sinCubrir)} aria-hidden="true">
         {primero.persona ?? 'Sin cubrir'}
@@ -67,12 +67,24 @@ function Linea({ linea }: { linea: LineaCalendario }) {
           {t.persona ?? 'Sin cubrir'} <span className={s.hora}>{rangoCorto(t.inicio, t.fin)}</span>
         </span>
       ))}
-    </li>
+    </>
   );
+  if (onElegir && linea.id) {
+    const id = linea.id;
+    return (
+      <li>
+        <button type="button" className={cx(s.linea, s.lineaBoton)} onClick={() => onElegir(id)} aria-label={`${tipo.nombre} del ${dia}: ${textoTramos(tramos)}. Abrir`}>
+          {contenido}
+        </button>
+      </li>
+    );
+  }
+  return <li className={s.linea}>{contenido}</li>;
 }
 
-function Dia({ dia, mes }: { dia: DiaCalendario; mes: MesCalendario }) {
+function Dia({ dia, mes, onElegir }: { dia: DiaCalendario; mes: MesCalendario; onElegir?: (id: string) => void }) {
   const mesDelDia = Number(dia.fecha.slice(5, 7));
+  const diaTexto = `${DIAS[dia.diaSemana - 1].toLocaleLowerCase('es-ES')} ${dia.dia} de ${MESES[mesDelDia - 1]}`;
   return (
     <td className={cx(s.dia, dia.finDeSemana && s.finde, dia.festivo && s.festivo, dia.fueraDeMes && s.fuera)}>
       <div className={s.diaCab}>
@@ -94,7 +106,7 @@ function Dia({ dia, mes }: { dia: DiaCalendario; mes: MesCalendario }) {
       {dia.lineas.length ? (
         <ul className={s.lineas}>
           {dia.lineas.map((l, i) => (
-            <Linea key={i} linea={l} />
+            <Linea key={i} linea={l} dia={diaTexto} onElegir={onElegir} />
           ))}
         </ul>
       ) : null}
@@ -129,6 +141,7 @@ export function PlanillaMes({
   generado,
   onDescargar,
   onImprimir,
+  onElegirTurno,
   descargando = false,
 }: {
   mes: MesCalendario;
@@ -138,6 +151,8 @@ export function PlanillaMes({
   generado?: string;
   onDescargar?: () => void;
   onImprimir?: () => void;
+  /** Para quien gestiona: cada turno del calendario se abre (con su id) para cambiarlo. */
+  onElegirTurno?: (id: string) => void;
   descargando?: boolean;
 }) {
   const titulo = nombreMes(mes);
@@ -183,7 +198,7 @@ export function PlanillaMes({
               {mes.semanas.map((semana, w) => (
                 <tr key={w}>
                   {semana.map((dia) => (
-                    <Dia key={dia.fecha} dia={dia} mes={mes} />
+                    <Dia key={dia.fecha} dia={dia} mes={mes} onElegir={onElegirTurno} />
                   ))}
                 </tr>
               ))}

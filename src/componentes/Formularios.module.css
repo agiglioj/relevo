@@ -33,3 +33,32 @@
   /* sigue en la página para que el lector de pantalla oiga el resumen al aparecer; sin hueco */
   margin-top: calc(-1 * var(--space-4));
 }
+
+/* Turno fijo: cuáles del mes, en un grupo con su leyenda. */
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.leyenda {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+
+.semanas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}

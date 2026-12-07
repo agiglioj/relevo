@@ -15,6 +15,7 @@ export function HojaMes({
   descarga,
   vacio,
   gestiona,
+  onElegirTurno,
 }: {
   mes: MesCalendario;
   tipos: TipoCalendario[];
@@ -23,6 +24,8 @@ export function HojaMes({
   descarga: string;
   vacio: boolean;
   gestiona: boolean;
+  /** Quien gestiona abre cada turno tocándolo. */
+  onElegirTurno?: (id: string) => void;
 }) {
   const [descargando, setDescargando] = useState(false);
   if (vacio)
@@ -38,6 +41,7 @@ export function HojaMes({
       unidad={unidad}
       generado={generado}
       descargando={descargando}
+      onElegirTurno={onElegirTurno}
       onDescargar={() => {
         setDescargando(true);
         window.location.href = descarga;
