@@ -1,12 +1,12 @@
 'use client';
 
 import { useId, useState, type FormEvent } from 'react';
-import { CalendarPlus, Check, Undo2, X } from 'lucide-react';
+import { CalendarPlus, Check, Repeat, Undo2, X } from 'lucide-react';
 import { useFocoEnError } from '@/lib/foco';
 import { Badge } from './Badge';
 import { Banner } from './Banner';
 import { Button } from './Button';
-import { Switch } from './Controls';
+import { SegmentedControl, Switch } from './Controls';
 import { TextField } from './Field';
 import s from './Festivos.module.css';
 
@@ -52,6 +52,7 @@ export function FestivosAnio({
   onCambiarEstado,
   onAnadir,
   onQuitar,
+  onCadaAnio,
 }: {
   anio: number;
   /** «Palma, Illes Balears (España)» */
@@ -64,8 +65,10 @@ export function FestivosAnio({
   fuente: string;
   onConfirmarTodos?: () => void;
   onCambiarEstado?: (id: string, estado: EstadoFestivo) => void;
-  onAnadir?: (f: { fecha: string; nombre: string; cadaAnio: boolean }) => void;
+  onAnadir?: (f: { fecha: string; nombre: string; cadaAnio: boolean; ambito: 'local' | null }) => void;
   onQuitar?: (id: string) => void;
+  /** Solo en los que añadió una persona: que se repita cada año o que valga solo ese año. */
+  onCadaAnio?: (id: string, cadaAnio: boolean) => void;
 }) {
   const id = useId();
   const sinRevisar = festivos.filter((f) => f.estado === 'propuesto').length;
@@ -126,6 +129,17 @@ export function FestivosAnio({
                       Volver a aplicar
                     </Button>
                   ) : null}
+                  {f.origen === 'manual' && onCadaAnio ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Repeat aria-hidden="true" />}
+                      onClick={() => onCadaAnio(f.id, !f.cadaAnio)}
+                      aria-label={f.cadaAnio ? `${f.nombre}: que no se repita` : `${f.nombre}: que se repita cada año`}
+                    >
+                      {f.cadaAnio ? 'No repetir' : 'Repetir cada año'}
+                    </Button>
+                  ) : null}
                   {f.origen === 'manual' ? (
                     <Button size="sm" variant="ghost" icon={<X aria-hidden="true" />} onClick={() => onQuitar?.(f.id)} aria-label={`Quitar ${f.nombre}, ${f.etiqueta}`}>
                       Quitar
@@ -148,10 +162,11 @@ export function FestivosAnio({
   );
 }
 
-function FormFestivoLocal({ anio, onAnadir }: { anio: number; onAnadir?: (f: { fecha: string; nombre: string; cadaAnio: boolean }) => void }) {
+function FormFestivoLocal({ anio, onAnadir }: { anio: number; onAnadir?: (f: { fecha: string; nombre: string; cadaAnio: boolean; ambito: 'local' | null }) => void }) {
   const [fecha, setFecha] = useState('');
   const [nombre, setNombre] = useState('');
   const [cadaAnio, setCadaAnio] = useState(false);
+  const [ambito, setAmbito] = useState<'local' | 'centro'>('local');
   const [errores, setErrores] = useState<{ fecha?: string; nombre?: string }>({});
   const [fallos, setFallos] = useState(0);
   const formRef = useFocoEnError(fallos);
@@ -171,7 +186,7 @@ function FormFestivoLocal({ anio, onAnadir }: { anio: number; onAnadir?: (f: { f
           setFallos((n) => n + 1);
           return;
         }
-        onAnadir?.({ fecha, nombre: nombre.trim(), cadaAnio });
+        onAnadir?.({ fecha, nombre: nombre.trim(), cadaAnio, ambito: ambito === 'local' ? 'local' : null });
         setFecha('');
         setNombre('');
         setCadaAnio(false);
@@ -201,6 +216,15 @@ function FormFestivoLocal({ anio, onAnadir }: { anio: number; onAnadir?: (f: { f
           Añadir
         </Button>
       </div>
+      <SegmentedControl
+        label="De quién es el festivo"
+        items={[
+          { value: 'local', label: 'Del municipio' },
+          { value: 'centro', label: 'Del centro' },
+        ]}
+        value={ambito}
+        onValueChange={(v) => setAmbito(v as 'local' | 'centro')}
+      />
       <Switch
         label="Se repite cada año"
         description={cadaAnio ? 'Vuelve solo el mismo día los años siguientes.' : undefined}

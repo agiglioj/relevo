@@ -64,3 +64,9 @@ export function festivosPublicos(pais: string, region: string | null, anio: numb
   festivos.sort((a, b) => a.fecha.localeCompare(b.fecha));
   return { festivos, regionConocida, fuente: FUENTE_FESTIVOS };
 }
+
+/** El nombre de una región para enseñarlo: «IB» en España es «Illes Balears». Si no se conoce, el código. */
+export function nombreRegion(pais: string, region: string): string {
+  const estados = new Holidays().getStates(pais.toUpperCase(), 'es') ?? {};
+  return (estados as Record<string, string>)[region.toUpperCase()] ?? region;
+}

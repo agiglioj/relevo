@@ -7,11 +7,12 @@ import { EmptyState } from '@/componentes/Banner';
 import { SaldoHoras } from '@/componentes/SaldoHoras';
 import { TarjetaTurno } from '@/componentes/TarjetaTurno';
 import { contexto, datosDelMes, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
-import { claveMes, diaSemana, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
+import { claveMes, diaSemana, fechaCorta, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
 import { MESES } from '@/lib/planilla';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { textoMovimiento } from '@/lib/horas';
 import { duracion, turnosLogicos } from '@/lib/vista';
+import { AgendaPersonal } from './AgendaPersonal';
 import { MiMes, type DiaMio } from './MiMes';
 import s from '../app.module.css';
 
@@ -51,6 +52,30 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
   }
 
   const { desde, hasta } = rejillaDelMes(anio, mes);
+
+  // La agenda personal: lo que la persona apuntó fuera de la unidad (solo la ve ella).
+  const limite = [sumarDias(hoyU, 60), hasta].sort().reverse()[0];
+  const { data: externos } = await sb
+    .from('turnos_externos')
+    .select('id,lugar,inicio,fin,nota')
+    .gte('fin', `${[desde, hoyU].sort()[0]}T00:00:00Z`)
+    .lt('inicio', `${sumarDias(limite, 1)}T00:00:00Z`)
+    .order('inicio')
+    .limit(300);
+  const agenda = ((externos ?? []) as Array<{ id: string; lugar: string; inicio: string; fin: string; nota: string | null }>).map((e) => {
+    const i = local(e.inicio, u.zona);
+    const f = local(e.fin, u.zona);
+    return {
+      id: e.id,
+      lugar: e.lugar,
+      fecha: i.fecha,
+      desde: i.hora,
+      hasta: f.hora,
+      nota: e.nota ?? '',
+      etiqueta: `${fechaCorta(i.fecha)} · ${i.hora}–${f.hora}${f.fecha > i.fecha ? ' (+1)' : ''}`,
+      finIso: e.fin,
+    };
+  });
   const semanas: DiaMio[][] = [];
   for (let lunes = desde; lunes <= hasta; lunes = sumarDias(lunes, 7)) {
     const semana: DiaMio[] = [];
@@ -65,7 +90,7 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
         hoy: fecha === hoyU,
         festivo: datos.festivos.has(fecha),
         nombreFestivo: datos.festivos.get(fecha),
-        turnos: delDia.map((t) => {
+        turnos: [...delDia.map((t) => {
           const tipo = tiposPorId.get(t.tipo);
           return {
             sigla: tipo?.sigla ?? '?',
@@ -78,6 +103,9 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
             borrador: t.estado === 'borrador',
           };
         }),
+        ...agenda
+          .filter((e) => e.fecha === fecha)
+          .map((e) => ({ sigla: 'Fuera', color: 'gris' as const, nombre: e.lugar, pendiente: false, inicio: e.desde, fin: e.hasta, diaSiguiente: e.hasta <= e.desde, borrador: false }))],
       });
     }
     semanas.push(semana);
@@ -146,6 +174,12 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
             </EmptyState>
           )}
         </section>
+
+        <AgendaPersonal
+          hoy={hoyU}
+          zona={u.zona}
+          actividades={agenda.filter((e) => Date.parse(e.finIso) > Date.now()).map(({ finIso: _f, ...e }) => e)}
+        />
 
         <SaldoHoras
           titulo={`Horas de ${MESES[mes - 1]}`}
