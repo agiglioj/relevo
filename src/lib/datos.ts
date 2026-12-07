@@ -6,6 +6,16 @@ import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { clienteServidor } from './supabase/servidor';
 import { claveMes, fechaConAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
+import {
+  apuntesDe,
+  asignadasDelMes,
+  COLUMNAS_MOVIMIENTO,
+  jornadaDelMes,
+  jornadaEntre,
+  realizadasDe,
+  type ContratoJornada,
+  type FilaMovimiento,
+} from './horas';
 import { calendarioMes, type EstadoMes, type MesCalendario, type TipoCalendario } from './planilla';
 import {
   COLUMNAS_TIPO,
@@ -238,30 +248,59 @@ export function mesActual(zona: string): { anio: number; mes: number; clave: str
 // ---------- horas del mes ----------
 
 export interface HorasMes {
-  hechas: number;
-  programadas: number;
-  previstas: number;
-  cambioHora: number;
+  /** Publicadas o hechas en el mes, con el pase de quien cierra la guardia. */
+  asignadas: number;
+  /** Lo que el libro de horas da por hecho en el mes. */
+  realizadas: number;
+  /** En borrador, sin publicar (solo lo ve quien gestiona). */
+  borrador: number;
+  /** Jornada del contrato en el mes. */
+  jornada: number;
+  /** Ajustes, saldo de otro año y horas pagadas como extra, del mes. */
+  apuntes: number;
+  /** Saldo del año hasta el corte (hoy, o el último día si el mes ya pasó); null si el mes no ha empezado. */
+  acumulado: number | null;
+  corte: string | null;
   porTipo: Array<{ tipo: string; minutos: number }>;
+  movimientos: FilaMovimiento[];
+  contratos: ContratoJornada[];
 }
 
-export async function horasDelMes(ctx: Contexto, anio: number, mes: number, mios: TurnoLogico[]): Promise<HorasMes> {
-  const sb = await clienteServidor();
-  const { data } = await sb.from('movimientos').select('tipo,minutos,turno_id').eq('persona_id', ctx.persona!.id).eq('ejercicio', anio).eq('periodo', mes);
-  const filas = (data ?? []) as Array<{ tipo: string; minutos: number; turno_id: string | null }>;
-  const hechas = filas.filter((f) => f.tipo === 'realizado' || f.tipo === 'cambio_hora').reduce((s, f) => s + f.minutos, 0);
-  const cambioHora = filas.filter((f) => f.tipo === 'cambio_hora').reduce((s, f) => s + f.minutos, 0);
-  const ahora = Date.now();
-  let programadas = 0;
-  const porTipo = new Map<string, number>();
-  for (const t of mios) {
-    if (t.fecha < primerDia(anio, mes) || t.fecha > ultimoDia(anio, mes)) continue;
-    for (const tr of t.tramos) {
-      if (tr.personaId !== ctx.persona!.id) continue;
-      const min = Math.round((new Date(tr.finIso).getTime() - new Date(tr.inicioIso).getTime()) / 60_000);
-      porTipo.set(t.tipo, (porTipo.get(t.tipo) ?? 0) + min);
-      if (tr.estado !== 'realizado' && new Date(tr.finIso).getTime() > ahora) programadas += min;
-    }
-  }
-  return { hechas, programadas, previstas: 0, cambioHora, porTipo: [...porTipo.entries()].map(([tipo, minutos]) => ({ tipo, minutos })) };
+/** Las horas de una persona en un mes. logicos: los turnos de la unidad tal como los ve quien mira. */
+export async function horasDe(
+  sb: SupabaseClient,
+  personaId: string,
+  anio: number,
+  mes: number,
+  logicos: TurnoLogico[],
+  tipos: FilaTipo[],
+  zona: string,
+): Promise<HorasMes> {
+  const [{ data: movs }, { data: contratos }] = await Promise.all([
+    sb.from('movimientos').select(COLUMNAS_MOVIMIENTO).eq('persona_id', personaId).eq('ejercicio', anio).lte('periodo', mes).order('fecha').limit(5000),
+    sb.from('contratos').select('jornada_minutos,jornada_periodo,vigente_desde,vigente_hasta').eq('persona_id', personaId),
+  ]);
+  const todos = (movs ?? []) as FilaMovimiento[];
+  const delMes = todos.filter((m) => m.periodo === mes);
+  const ks = (contratos ?? []) as ContratoJornada[];
+  const pase = new Map(tipos.filter((t) => t.minutos_pase > 0).map((t) => [t.id, t.minutos_pase]));
+  const a = asignadasDelMes(logicos, personaId, anio, mes, pase);
+  const hoyU = hoy(zona);
+  const corteFecha = [ultimoDia(anio, mes), hoyU].sort()[0];
+  const empezado = primerDia(anio, mes) <= hoyU;
+  const acumulado = empezado
+    ? todos.filter((m) => m.en_jornada && m.fecha <= corteFecha).reduce((s, m) => s + m.minutos, 0) - jornadaEntre(ks, `${anio}-01-01`, corteFecha)
+    : null;
+  return {
+    asignadas: a.asignadas,
+    realizadas: realizadasDe(delMes),
+    borrador: a.borrador,
+    jornada: jornadaDelMes(ks, anio, mes),
+    apuntes: apuntesDe(delMes),
+    acumulado,
+    corte: empezado ? (corteFecha === hoyU ? 'hoy' : `el ${fechaConAnio(corteFecha).replace(/ de \d{4}$/, '')}`) : null,
+    porTipo: [...a.porTipo.entries()].map(([tipo, minutos]) => ({ tipo, minutos })),
+    movimientos: delMes.filter((m) => m.tipo !== 'realizado'),
+    contratos: ks,
+  };
 }

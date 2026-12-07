@@ -13,12 +13,18 @@ import s from './SaldoHoras.module.css';
 export interface SaldoHorasProps {
   /** «Horas de diciembre» */
   titulo: string;
-  /** Minutos de los turnos que ya terminaron (pasaron a hechos). */
-  hechas: number;
-  /** Minutos de jornada del mes según el contrato. */
-  previstas: number;
-  /** Minutos de los turnos asignados que aún no han pasado: no cuentan hasta que terminan. */
-  programadas?: number;
+  /** Minutos de los turnos asignados del mes, publicados o ya hechos, con el pase de guardia. */
+  asignadas: number;
+  /** Minutos que el libro de horas da por hechos: turnos que ya terminaron, pase y cambio de hora. */
+  realizadas: number;
+  /** Minutos de jornada del mes según el contrato (0 si no hay jornada puesta). */
+  jornada: number;
+  /** Minutos en borrador, sin publicar: solo los ve quien gestiona. */
+  borrador?: number;
+  /** Saldo del año hasta el corte: lo hecho y lo apuntado menos la jornada que tocaba. */
+  acumulado?: number | null;
+  /** Hasta cuándo va el saldo del año: «hoy» o «el 31 de diciembre». */
+  corte?: string;
   cerrado?: boolean;
   /** Apuntes del libro de horas: saldo anterior, pago de horas, ajustes, cambio de hora. */
   movimientos?: Array<{ texto: string; minutos: number }>;
@@ -27,26 +33,26 @@ export interface SaldoHorasProps {
 }
 
 /**
- * Informe de horas (S11, S20). Las horas cuentan cuando el turno termina: mientras el mes está en
- * curso se ven las hechas hasta hoy y las programadas por delante; el saldo del mes, al cerrarlo.
+ * Informe de horas (S11, S20). Asignadas y realizadas van por separado: lo asignado es lo que hay
+ * en el cuadrante; lo realizado, lo que ya pasó a hecho. La jornada del contrato es la referencia.
  */
 export function SaldoHoras(p: SaldoHorasProps) {
   const id = useId();
-  if (p.hechas === 0 && !p.programadas && !p.movimientos?.length) {
+  if (p.asignadas === 0 && p.realizadas === 0 && !p.borrador && !p.movimientos?.length && !p.jornada) {
     return (
       <section className={s.tarjeta} aria-labelledby={id}>
         <h3 id={id} className={s.titulo}>
           {p.titulo}
         </h3>
         <EmptyState icon={<Clock />} title="Aún no hay horas este mes">
-          Las horas aparecen cuando un turno termina y pasa a hecho.
+          Las horas aparecen cuando te asignan turnos y cuentan como hechas cuando terminan.
         </EmptyState>
       </section>
     );
   }
-  const saldoMes = p.hechas - p.previstas;
-  const acumulado = saldoMes + (p.movimientos ?? []).reduce((a, m) => a + m.minutos, 0);
-  const avance = Math.min(100, Math.round((p.hechas / Math.max(1, p.previstas)) * 100));
+  const tope = Math.max(1, p.jornada, p.asignadas, p.realizadas);
+  const pct = (m: number) => `${Math.min(100, Math.round((m / tope) * 100))}%`;
+  const frenteJornada = p.asignadas - p.jornada;
   const maxClase = Math.max(1, ...(p.porClase ?? []).map((c) => c.minutos));
   return (
     <section className={s.tarjeta} aria-labelledby={id}>
@@ -57,39 +63,49 @@ export function SaldoHoras(p: SaldoHorasProps) {
         {p.cerrado ? <Badge tone="neutral">Mes cerrado</Badge> : null}
       </div>
 
-      {p.cerrado ? (
+      <dl className={s.cifras}>
         <div className={s.cifra}>
-          <span className={s.cifraEtiqueta}>Saldo del mes</span>
-          <span className={cx(s.cifraValor, 'num', saldoMes < 0 && s.negativo)}>{horas(saldoMes, true)}</span>
-          <span className={s.cifraDetalle}>
-            <span className="num">{horas(p.hechas)}</span> hechas de <span className="num">{horas(p.previstas)}</span> de jornada
-          </span>
+          <dt className={s.cifraEtiqueta}>Asignadas</dt>
+          <dd className={cx(s.cifraValor, 'num')}>{horas(p.asignadas)}</dd>
+          <dd className={s.cifraDetalle}>Con el pase de guardia</dd>
         </div>
-      ) : (
         <div className={s.cifra}>
-          <span className={s.cifraEtiqueta}>Hechas hasta hoy</span>
-          <span className={cx(s.cifraValor, 'num')}>{horas(p.hechas)}</span>
-          <span className={s.cifraDetalle}>
-            {p.previstas > 0 ? (
-              <>
-                de <span className="num">{horas(p.previstas)}</span> de jornada del mes
-              </>
-            ) : (
-              'Tu jornada de referencia aún no está puesta'
-            )}
-          </span>
+          <dt className={s.cifraEtiqueta}>Realizadas</dt>
+          <dd className={cx(s.cifraValor, 'num')}>{horas(p.realizadas)}</dd>
+          <dd className={s.cifraDetalle}>{p.cerrado ? 'En el mes' : 'Hasta hoy'}</dd>
         </div>
-      )}
-      {p.previstas > 0 ? (
-        <div className={s.barra} aria-hidden="true">
-          <span className={s.relleno} style={{ width: `${avance}%` } as CSSProperties} />
+        <div className={s.cifra}>
+          <dt className={s.cifraEtiqueta}>Jornada</dt>
+          <dd className={cx(s.cifraValor, 'num')}>{p.jornada ? horas(p.jornada) : '—'}</dd>
+          <dd className={s.cifraDetalle}>{p.jornada ? 'Del contrato' : 'Sin jornada puesta'}</dd>
         </div>
-      ) : null}
-      {!p.cerrado && p.programadas ? (
-        <p className={s.programadas}>
-          Programadas por delante: <strong className="num">{horas(p.programadas)}</strong>. Cuentan cuando pasan.
-        </p>
-      ) : null}
+      </dl>
+
+      <div className={s.barras} aria-hidden="true">
+        <span className={s.barraAsignadas} style={{ width: pct(p.asignadas) } as CSSProperties} />
+        <span className={s.barraRealizadas} style={{ width: pct(p.realizadas) } as CSSProperties} />
+        {p.jornada ? <span className={s.marcaJornada} style={{ left: pct(p.jornada) } as CSSProperties} /> : null}
+      </div>
+
+      <ul className={s.lineas}>
+        {p.jornada ? (
+          <li>
+            Asignadas frente a la jornada:{' '}
+            <strong className={cx('num', frenteJornada < 0 && s.negativo)}>{horas(frenteJornada, true)}</strong>
+          </li>
+        ) : null}
+        {p.borrador ? (
+          <li>
+            En borrador, sin publicar: <strong className="num">{horas(p.borrador)}</strong>
+          </li>
+        ) : null}
+        {p.acumulado != null && p.jornada ? (
+          <li>
+            Saldo del año {p.corte ? `hasta ${p.corte}` : ''}:{' '}
+            <strong className={cx('num', p.acumulado < 0 && s.negativo)}>{horas(p.acumulado, true)}</strong>
+          </li>
+        ) : null}
+      </ul>
 
       {p.movimientos?.length ? (
         <dl className={s.movimientos}>
@@ -99,12 +115,6 @@ export function SaldoHoras(p: SaldoHorasProps) {
               <dd className="num">{horas(m.minutos, true)}</dd>
             </div>
           ))}
-          {p.cerrado ? (
-            <div className={cx(s.movimiento, s.total)}>
-              <dt>Saldo acumulado</dt>
-              <dd className="num">{horas(acumulado, true)}</dd>
-            </div>
-          ) : null}
         </dl>
       ) : null}
 

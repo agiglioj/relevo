@@ -13,6 +13,8 @@ export interface FilaTipo {
   minutos: number;
   color: ColorTurno;
   activo: boolean;
+  /** Minutos del pase de guardia que se pagan a quien cierra el turno. */
+  minutos_pase: number;
 }
 
 export interface FilaTurno {
@@ -36,7 +38,7 @@ export interface FilaPersona {
 }
 
 export const COLUMNAS_TURNO = 'id,tipo_turno_id,persona_id,persona_publicada_id,inicio,fin,estado,origen,turno_origen_id,updated_at';
-export const COLUMNAS_TIPO = 'id,sigla,nombre,inicio_local,minutos,color,activo';
+export const COLUMNAS_TIPO = 'id,sigla,nombre,inicio_local,minutos,color,activo,minutos_pase';
 
 /** Los tipos de turno como los pinta Relevo, del más largo al más corto (la guardia primero). */
 export function tiposCalendario(tipos: FilaTipo[]): TipoCalendario[] {

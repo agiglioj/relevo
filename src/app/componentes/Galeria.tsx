@@ -1096,8 +1096,11 @@ export function Galeria({ temaInicial }: { temaInicial: Tema }) {
           <SaldoHoras
             titulo="Horas de noviembre"
             cerrado
-            hechas={132 * 60}
-            previstas={140 * 60}
+            asignadas={133 * 60}
+            realizadas={133 * 60}
+            jornada={140 * 60}
+            acumulado={-3 * 60}
+            corte="el 30 de noviembre"
             movimientos={[
               { texto: 'Saldo anterior', minutos: 240 },
               { texto: 'Horas pagadas aparte', minutos: -360 },
@@ -1114,8 +1117,8 @@ export function Galeria({ temaInicial }: { temaInicial: Tema }) {
               { sigla: 'G24', color: 'rosa', nombre: 'Guardia 24 h', minutos: 48 * 60 },
             ]}
           />
-          <SaldoHoras titulo="Horas de diciembre" hechas={38 * 60} previstas={140 * 60} programadas={96 * 60} />
-          <SaldoHoras titulo="Horas de enero" hechas={0} previstas={140 * 60} />
+          <SaldoHoras titulo="Horas de diciembre" asignadas={151 * 60} realizadas={38 * 60} jornada={140 * 60} borrador={12 * 60} acumulado={2 * 60} corte="hoy" />
+          <SaldoHoras titulo="Horas de enero" asignadas={0} realizadas={0} jornada={0} />
           <Ficha titulo="El jefe apunta horas que no salen de un turno, con su concepto">
             <FormApunteHoras
               hoy="2026-12-07"

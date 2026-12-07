@@ -179,3 +179,68 @@
 .programadas strong {
   color: var(--color-text);
 }
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.cifras dd {
+  margin: 0;
+}
+
+.barras {
+  position: relative;
+  height: 10px;
+  overflow: visible;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+}
+
+.barraAsignadas,
+.barraRealizadas {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
+.barraAsignadas {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.barraRealizadas {
+  background: var(--color-accent);
+}
+
+.marcaJornada {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-text);
+}
+
+.lineas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lineas strong {
+  color: var(--color-text);
+}
+
+@media (max-width: 420px) {
+  .cifraValor {
+    font-size: var(--text-lg);
+    line-height: var(--leading-lg);
+  }
+}

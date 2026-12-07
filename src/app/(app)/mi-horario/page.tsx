@@ -6,10 +6,11 @@ import { Badge } from '@/componentes/Badge';
 import { EmptyState } from '@/componentes/Banner';
 import { SaldoHoras } from '@/componentes/SaldoHoras';
 import { TarjetaTurno } from '@/componentes/TarjetaTurno';
-import { contexto, datosDelMes, horasDelMes, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
+import { contexto, datosDelMes, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
 import { claveMes, diaSemana, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
 import { MESES } from '@/lib/planilla';
 import { clienteServidor } from '@/lib/supabase/servidor';
+import { textoMovimiento } from '@/lib/horas';
 import { duracion, turnosLogicos } from '@/lib/vista';
 import { MiMes, type DiaMio } from './MiMes';
 import s from '../app.module.css';
@@ -82,7 +83,7 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
     semanas.push(semana);
   }
 
-  const horas = await horasDelMes(ctx, anio, mes, mios);
+  const horas = await horasDe(sb, yo, anio, mes, datos.logicos, datos.filasTipo, u.zona);
   const estadoMes = datos.estado.tipo === 'validado' ? 'Validado' : datos.estado.tipo === 'tentativo' ? 'Tentativo' : null;
   return (
     <>
@@ -148,9 +149,12 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
 
         <SaldoHoras
           titulo={`Horas de ${MESES[mes - 1]}`}
-          hechas={horas.hechas}
-          previstas={horas.previstas}
-          programadas={horas.programadas}
+          asignadas={horas.asignadas}
+          realizadas={horas.realizadas}
+          jornada={horas.jornada}
+          acumulado={horas.acumulado}
+          corte={horas.corte ?? undefined}
+          movimientos={horas.movimientos.map((m) => ({ texto: textoMovimiento(m), minutos: m.minutos }))}
           porTipo={horas.porTipo.map((x) => {
             const tipo = tiposPorId.get(x.tipo);
             return { sigla: tipo?.sigla ?? '?', color: tipo?.color ?? 'gris', nombre: tipo?.nombre ?? 'Turno', minutos: x.minutos };
