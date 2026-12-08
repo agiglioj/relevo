@@ -65,8 +65,8 @@ export function Bandeja({
     let res;
     if (que === 'cancelar') res = await sb.rpc('cancelar_solicitud', { p_solicitud: v.id });
     else if (v.rol === 'aprobar')
-      res = await sb.rpc('resolver_solicitud', { p_solicitud: v.id, p_aprueba: que === 'aceptar', p_motivo: extra?.motivo ?? null, p_forzar: extra?.forzar ?? false });
-    else res = await sb.rpc('responder_solicitud', { p_solicitud: v.id, p_acepta: que === 'aceptar', p_mensaje: null });
+      res = await sb.rpc('resolver_solicitud', { p_solicitud: v.id, p_aprueba: que === 'aceptar', p_motivo: extra?.motivo ?? undefined, p_forzar: extra?.forzar ?? false });
+    else res = await sb.rpc('responder_solicitud', { p_solicitud: v.id, p_acepta: que === 'aceptar' });
     setCargando(null);
     if (res.error) {
       if (res.error.code === 'RG002' && v.rol === 'aprobar') {

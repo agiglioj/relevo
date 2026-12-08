@@ -66,7 +66,7 @@ export function Gestion(p: {
       p_desde: p.desde,
       p_hasta: p.hasta,
       p_forzar: forzar,
-      p_motivo: motivo ?? null,
+      p_motivo: motivo ?? undefined,
     });
     setOcupado('');
     if (err) {

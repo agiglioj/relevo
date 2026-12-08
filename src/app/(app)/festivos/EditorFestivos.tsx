@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { Banner } from '@/componentes/Banner';
 import { FestivosAnio, type FestivoGuardado, type FestivoVista } from '@/componentes/Festivos';
 import { clienteNavegador } from '@/lib/supabase/navegador';
+import type { TablesUpdate } from '@/lib/supabase/tipos';
 
 function mensaje(err: { message: string }) {
   return /duplicate key|unique/i.test(err.message) ? 'Ese día ya es festivo.' : err.message;
@@ -30,12 +31,13 @@ export function EditorFestivos(p: {
 
   async function guardar(f: FestivoGuardado): Promise<string | undefined> {
     if (!f.id) {
+      if (!f.fecha || !f.nombre) return 'Falta el día o el nombre del festivo.';
       const { error: err } = await sb
         .from('festivos')
         .insert({ entidad_id: p.entidad, nodo_id: p.nodo, fecha: f.fecha, nombre: f.nombre, ambito: f.ambito, cada_anio: f.cadaAnio, pascua: f.pascua });
       if (err) return mensaje(err);
     } else {
-      const cambios: Record<string, unknown> = { ambito: f.ambito, cada_anio: f.cadaAnio, pascua: f.pascua };
+      const cambios: TablesUpdate<'festivos'> = { ambito: f.ambito, cada_anio: f.cadaAnio, pascua: f.pascua };
       if (f.nombre !== undefined) cambios.nombre = f.nombre;
       if (f.fecha !== undefined) cambios.fecha = f.fecha;
       if (f.estado) cambios.estado = f.estado;

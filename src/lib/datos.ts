@@ -3,7 +3,8 @@
 // borradores).
 
 import { cache } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Base } from '@/lib/supabase/base';
+import { DOCUMENTO_PRIVACIDAD } from './consentimiento';
 import { clienteServidor } from './supabase/servidor';
 import { claveMes, fechaConAnio, festivoEnAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
 import {
@@ -53,10 +54,7 @@ export interface Contexto {
   consentido: boolean;
 }
 
-/** El texto de privacidad que se acepta al entrar la primera vez. */
-export const DOCUMENTO_PRIVACIDAD = 'privacidad-2026-12';
-
-async function buscarPersona(sb: SupabaseClient, usuarioId: string) {
+async function buscarPersona(sb: Base, usuarioId: string) {
   const { data } = await sb.from('personas').select('id,nombre,apellidos,entidad_id').eq('usuario_id', usuarioId).eq('activo', true).limit(1);
   const p = data?.[0];
   return p ? { id: p.id as string, nombre: p.nombre as string, apellidos: p.apellidos as string, entidadId: p.entidad_id as string } : null;
@@ -172,7 +170,7 @@ export interface DatosMes {
 }
 
 /** Los festivos que valen en la unidad entre dos años (los que se repiten cada año, también). */
-export async function festivosDeLaUnidad(sb: SupabaseClient, u: Unidad, anios: number[]): Promise<Map<string, string>> {
+export async function festivosDeLaUnidad(sb: Base, u: Unidad, anios: number[]): Promise<Map<string, string>> {
   const { data: nodos } = await sb.from('nodos').select('id,padre_id');
   const ancestros = new Set<string>();
   for (let n: string | null = u.nodoId; n; n = (nodos ?? []).find((x) => x.id === n)?.padre_id ?? null) ancestros.add(n);
@@ -188,7 +186,7 @@ export async function festivosDeLaUnidad(sb: SupabaseClient, u: Unidad, anios: n
   return m;
 }
 
-export async function leerTurnos(sb: SupabaseClient, u: Unidad, desde: string, hasta: string, personaId?: string): Promise<FilaTurno[]> {
+export async function leerTurnos(sb: Base, u: Unidad, desde: string, hasta: string, personaId?: string): Promise<FilaTurno[]> {
   let q = sb
     .from('turnos')
     .select(COLUMNAS_TURNO)
@@ -204,12 +202,12 @@ export async function leerTurnos(sb: SupabaseClient, u: Unidad, desde: string, h
   return (data ?? []) as FilaTurno[];
 }
 
-export async function leerTipos(sb: SupabaseClient, u: Unidad): Promise<FilaTipo[]> {
+export async function leerTipos(sb: Base, u: Unidad): Promise<FilaTipo[]> {
   const { data } = await sb.from('tipos_turno').select(`${COLUMNAS_TIPO},estamento_id`).eq('nodo_id', u.nodoId);
   return ((data ?? []) as Array<FilaTipo & { estamento_id: string | null }>).filter((t) => !t.estamento_id || t.estamento_id === u.estamentoId);
 }
 
-export async function leerPersonas(sb: SupabaseClient): Promise<FilaPersona[]> {
+export async function leerPersonas(sb: Base): Promise<FilaPersona[]> {
   const { data } = await sb.from('personas').select('id,nombre,apellidos,activo').order('apellidos');
   return (data ?? []) as FilaPersona[];
 }
@@ -290,7 +288,7 @@ export interface HorasMes {
 
 /** Las horas de una persona en un mes. logicos: los turnos de la unidad tal como los ve quien mira. */
 export async function horasDe(
-  sb: SupabaseClient,
+  sb: Base,
   personaId: string,
   anio: number,
   mes: number,

@@ -21,6 +21,8 @@ export interface DatosCambios {
   estamento: string;
   desde: string;
   hasta: string;
+  /** La hora de la página (ms). */
+  ahora: number;
 }
 
 export function PanelCuadrante({
@@ -77,6 +79,7 @@ export function PanelCuadrante({
             zona={cambios.zona}
             nodo={cambios.nodo}
             estamento={cambios.estamento}
+            ahora={cambios.ahora}
             onCerrar={() => setAbierto(null)}
             onHecho={(m) => {
               setAbierto(null);

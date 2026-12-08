@@ -91,7 +91,7 @@ export function NuevaAusencia({
             setError('');
             const inicio = inicioDia(v.desde);
             const fin = inicioDia(sumarDias(v.hasta, 1));
-            const detalle = v.detalle || null;
+            const detalle = v.detalle || undefined;
             const { error: err } =
               abierto === 'otra'
                 ? await sb.rpc('registrar_ausencia', { p_persona: v.personaId, p_tipo: v.tipo, p_inicio: inicio, p_fin: fin, p_detalle: detalle })

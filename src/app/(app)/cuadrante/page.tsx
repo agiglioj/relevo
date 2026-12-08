@@ -45,6 +45,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
       estamento: u.estamentoId,
       desde: p,
       hasta: f,
+      ahora: Date.now(),
       personas: datos.personas
         .filter((x) => ids.has(x.id) && x.activo)
         .map((x) => ({ id: x.id, nombre: nombreCompleto(x) }))

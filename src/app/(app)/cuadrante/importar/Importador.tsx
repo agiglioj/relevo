@@ -22,6 +22,7 @@ import {
 } from '@/componentes/Importar';
 import { fechaConAnio } from '@/lib/fechas';
 import { MESES } from '@/lib/planilla';
+import { comoJson } from '@/lib/supabase/base';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import type { DiaApi, RespuestaImportar, TurnoApi } from '@/lib/importar';
 import s from '../../app.module.css';
@@ -153,7 +154,7 @@ export function Importador({ nodo, estamento, unidad }: { nodo: string; estament
       p_nodo: nodo,
       p_estamento: estamento,
       p_dias: dias,
-      p_formato: !r.formatoGuardado || marcas ? r.formato : null,
+      p_formato: !r.formatoGuardado || marcas ? comoJson(r.formato) : undefined,
       p_nombres: nombres,
     });
     setImportando(false);

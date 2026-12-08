@@ -2,7 +2,7 @@
 // la unidad, poner a cada nombre su persona, comparar día por día con lo que ya hay en Relevo y
 // devolverlo listo para revisar. No crea nada: lo aplica importar_turnos cuando el jefe confirma.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Base } from '@/lib/supabase/base';
 import { diaSemana, fechaCorta, fechaLarga } from './fechas';
 import {
   compararConRelevo,
@@ -134,7 +134,7 @@ export function formatoConMarcas(base: FormatoPlanilla, tipos: FilaTipo[], valor
   return { ...base, tipos: lista, huecos: huecos ? 'primero' : 'preguntar' };
 }
 
-async function coberturaDeLaUnidad(sb: SupabaseClient, u: Unidad): Promise<CoberturaPlanilla | undefined> {
+async function coberturaDeLaUnidad(sb: Base, u: Unidad): Promise<CoberturaPlanilla | undefined> {
   const { data } = await sb
     .from('coberturas')
     .select('tipo_turno_id,clase,requeridas,reemplaza_tipo_id,vigente_desde,vigente_hasta')
@@ -181,7 +181,7 @@ const TIPO_AVISO: Partial<Record<AvisoLectura['tipo'], DiaApi['avisos'][number][
   paginas: 'paginas',
 };
 
-export async function prepararImportacion(sb: SupabaseClient, u: Unidad, nombreArchivo: string, datos: Uint8Array, opciones: Opciones): Promise<RespuestaImportar> {
+export async function prepararImportacion(sb: Base, u: Unidad, nombreArchivo: string, datos: Uint8Array, opciones: Opciones): Promise<RespuestaImportar> {
   const [filasTipo, personas, { data: formatos }, { data: contratos }] = await Promise.all([
     leerTipos(sb, u),
     leerPersonas(sb),

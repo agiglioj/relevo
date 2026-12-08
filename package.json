@@ -7,6 +7,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "tipos": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --import ./pruebas/unitarias/registrar.mjs --experimental-strip-types --no-warnings --test pruebas/unitarias/*.test.mts",
+    "db:pruebas": "bash db/pruebas/correr.sh",
+    "db:comprobar": "bash db/herramientas/comprobar.sh",
     "tokens": "node scripts/tokens.mjs ../replica/tokens.json"
   },
   "dependencies": {
@@ -26,7 +31,12 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.0",
     "pg": "^8.23.1",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

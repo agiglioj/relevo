@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Base } from './base';
+import type { Database } from './tipos';
 import { cookies } from 'next/headers';
 import { SUPABASE_CLAVE, SUPABASE_URL } from './config';
 
@@ -7,9 +8,9 @@ import { SUPABASE_CLAVE, SUPABASE_URL } from './config';
  * El cliente del servidor para páginas y rutas: usa la sesión de quien pide, así que valen las
  * reglas por fila. Desde una página no se pueden escribir cookies; las renueva proxy.ts.
  */
-export async function clienteServidor(): Promise<SupabaseClient> {
+export async function clienteServidor(): Promise<Base> {
   const almacen = await cookies();
-  return createServerClient(SUPABASE_URL, SUPABASE_CLAVE, {
+  return createServerClient<Database>(SUPABASE_URL, SUPABASE_CLAVE, {
     cookies: {
       getAll() {
         return almacen.getAll();

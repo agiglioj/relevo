@@ -55,7 +55,7 @@ export function AgendaPersonal({ actividades, tipos, hoy, zona }: { actividades:
     const id = abierta && abierta !== 'nueva' ? abierta.id : null;
     // Primero se mira con qué choca; si choca, se avisa y la segunda vez se guarda igual.
     if (!avisos) {
-      const { data, error: err } = await sb.rpc('avisos_agenda', { p_inicio: inicio, p_fin: fin, p_trabajo: v.trabajo, p_excluir: id });
+      const { data, error: err } = await sb.rpc('avisos_agenda', { p_inicio: inicio, p_fin: fin, p_trabajo: v.trabajo, p_excluir: id ?? undefined });
       if (err) {
         setEnviando(false);
         setError(err.message);

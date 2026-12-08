@@ -1,0 +1,55 @@
+# Corre en cada push a main y en cada pull request: la app (tipos, ESLint y pruebas unitarias) y la
+# base (la suite SQL y que las migraciones, en orden, dejen lo mismo que db/esquema.sql).
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run tipos
+      - run: npm run lint
+      - run: npm test
+
+  base:
+    name: Base
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # La misma versión mayor que Supabase en producción.
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          # Orden de texto como en la base local de pruebas.
+          POSTGRES_INITDB_ARGS: --locale=C.UTF-8
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cliente de Postgres
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Suite SQL
+        run: bash db/pruebas/correr.sh
+      - name: Historia de migraciones igual al esquema
+        run: bash db/herramientas/comprobar.sh

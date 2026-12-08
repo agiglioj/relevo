@@ -1,7 +1,7 @@
 // El equipo de la unidad y la ficha de horas de cada persona, para quien gestiona: lo asignado,
 // lo realizado y la jornada de cada mes, el saldo del año y los apuntes del jefe.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Base } from '@/lib/supabase/base';
 import type { Contexto } from './datos';
 import { datosDelMes, leerPersonas, leerTipos } from './datos';
 import { fechaConAnio, hoy, local, ultimoDia } from './fechas';
@@ -123,7 +123,7 @@ export interface FichaHoras {
 }
 
 /** La ficha de horas de una persona en un año. null si quien mira no la ve. */
-export async function fichaHoras(sb: SupabaseClient, ctx: Contexto, personaId: string, anio: number): Promise<FichaHoras | null> {
+export async function fichaHoras(sb: Base, ctx: Contexto, personaId: string, anio: number): Promise<FichaHoras | null> {
   const u = ctx.unidad!;
   const [personas, { data: contratos }, tipos, { data: turnos }, { data: saldos }, { data: apuntes }] = await Promise.all([
     leerPersonas(sb),

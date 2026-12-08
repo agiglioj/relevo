@@ -91,7 +91,7 @@ export function NuevaSolicitud({
           enviando={enviando}
           errorServidor={error || undefined}
           onCancelar={() => router.back()}
-          onEnviar={({ mio: m, suyo, mensaje }) => enviar(sb.rpc('proponer_permuta', { p_mi_turno: m, p_su_turno: suyo, p_mensaje: mensaje || null }))}
+          onEnviar={({ mio: m, suyo, mensaje }) => enviar(sb.rpc('proponer_permuta', { p_mi_turno: m, p_su_turno: suyo, p_mensaje: mensaje || undefined }))}
         />
       ) : modo === 'ceder' ? (
         <FormCeder
@@ -101,7 +101,7 @@ export function NuevaSolicitud({
           onMio={setMio}
           enviando={enviando}
           error={error}
-          onEnviar={(turno, persona, mensaje) => enviar(sb.rpc('proponer_traspaso', { p_turno: turno, p_persona: persona, p_mensaje: mensaje || null }))}
+          onEnviar={(turno, persona, mensaje) => enviar(sb.rpc('proponer_traspaso', { p_turno: turno, p_persona: persona, p_mensaje: mensaje || undefined }))}
         />
       ) : (
         <FormTramo
@@ -118,7 +118,7 @@ export function NuevaSolicitud({
               sb.rpc('proponer_fraccionamiento', {
                 p_turno: turno,
                 p_tramos: tramos.map((t) => ({ inicio: t.inicio, fin: t.fin, persona_id: t.personaId })),
-                p_mensaje: mensaje || null,
+                p_mensaje: mensaje || undefined,
               }),
             )
           }

@@ -62,6 +62,7 @@ export function HojaTurno({
   zona,
   nodo,
   estamento,
+  ahora,
   onCerrar,
   onHecho,
 }: {
@@ -73,6 +74,8 @@ export function HojaTurno({
   zona: string;
   nodo: string;
   estamento: string;
+  /** La hora de la página (ms): un turno que ya terminó no se libera. */
+  ahora: number;
   onCerrar: () => void;
   onHecho: (mensaje: string) => void;
 }) {
@@ -84,7 +87,7 @@ export function HojaTurno({
       description={turno ? fechaLargaMayuscula(turno.fecha) : undefined}
       kind="sheet"
     >
-      {turno ? <Contenido key={turno.puesto} turno={turno} turnos={turnos} personas={personas} zona={zona} nodo={nodo} estamento={estamento} onHecho={onHecho} /> : null}
+      {turno ? <Contenido key={turno.puesto} turno={turno} turnos={turnos} personas={personas} zona={zona} nodo={nodo} estamento={estamento} ahora={ahora} onHecho={onHecho} /> : null}
     </Dialog>
   );
 }
@@ -96,6 +99,7 @@ function Contenido({
   zona,
   nodo,
   estamento,
+  ahora,
   onHecho,
 }: {
   turno: TurnoCambio;
@@ -104,6 +108,7 @@ function Contenido({
   zona: string;
   nodo: string;
   estamento: string;
+  ahora: number;
   onHecho: (mensaje: string) => void;
 }) {
   const entero = !turno.partido && turno.tramos.length === 1;
@@ -135,11 +140,11 @@ function Contenido({
     setMotivo('');
   }
 
-  async function ejecutar(llamada: (forzar: boolean, motivo: string | null) => PromiseLike<{ error: { message: string; code?: string } | null }>, listo: string) {
+  async function ejecutar(llamada: (forzar: boolean, motivo: string | undefined) => PromiseLike<{ error: { message: string; code?: string } | null }>, listo: string) {
     setEnviando(true);
     setError('');
     const forzar = Boolean(regla);
-    const { error: err } = await llamada(forzar, forzar ? motivo.trim() : null);
+    const { error: err } = await llamada(forzar, forzar ? motivo.trim() : undefined);
     setEnviando(false);
     if (err) {
       if ((err.code === 'RG002' || err.code === 'RG003') && !forzar) {
@@ -246,7 +251,7 @@ function Contenido({
                     onSelect={() => ir('tramos')}
                   />
                   <ActionItem icon={<CalendarArrowUp aria-hidden="true" />} label="Cambiarlo de día" hint="Mismo horario y misma persona, otro día." onSelect={() => ir('mover')} />
-                  {tramo.estado === 'publicado' && tramo.personaId && Date.parse(tramo.finIso) > Date.now() ? (
+                  {tramo.estado === 'publicado' && tramo.personaId && Date.parse(tramo.finIso) > ahora ? (
                     <ActionItem icon={<Hand aria-hidden="true" />} label="Liberarlo para que alguien se apunte" hint="Queda sin nadie y le llega el aviso al equipo." onSelect={() => ir('liberar')} />
                   ) : null}
                 </>
@@ -287,7 +292,7 @@ function Contenido({
             {tramo.personaId ? (
               <ActionItem icon={<ArrowLeftRight aria-hidden="true" />} label="Permutarlo con otro turno" hint="Cada persona se queda con el turno de la otra." onSelect={() => ir('permutar')} />
             ) : null}
-            {tramo.estado === 'publicado' && tramo.personaId && Date.parse(tramo.finIso) > Date.now() ? (
+            {tramo.estado === 'publicado' && tramo.personaId && Date.parse(tramo.finIso) > ahora ? (
               <ActionItem icon={<Hand aria-hidden="true" />} label="Liberarlo para que alguien se apunte" hint="Queda sin nadie y le llega el aviso al equipo." onSelect={() => ir('liberar')} />
             ) : null}
           </ActionList>
@@ -307,7 +312,8 @@ function Contenido({
             if (!destino || sinMotivo) return;
             const persona = destino === '__sin__' ? null : destino;
             void ejecutar(
-              (forzar, m) => sb.rpc('reasignar_turno', { p_turno: tramo.id, p_persona: persona, p_forzar: forzar, p_motivo: m }),
+              (forzar, m) => // Sin persona, el turno queda sin nadie: la base acepta null aunque los tipos generados digan string.
+              sb.rpc('reasignar_turno', { p_turno: tramo.id, p_persona: persona as string, p_forzar: forzar, p_motivo: m }),
               persona ? `${turno.sigla} del ${fechaLarga(turno.fecha)}: pasa a ${nombre(persona)}.` : `${turno.sigla} del ${fechaLarga(turno.fecha)}: queda sin cubrir.`,
             );
           }}
