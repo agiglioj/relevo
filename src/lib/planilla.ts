@@ -8,6 +8,7 @@
 // MAYÚSCULAS, el turno de 12 h en rojo y el de 6 h en negro; la tarde y la noche van en una
 // celda combinada cuando llevan lo mismo; a cada persona se la nombra por su apellido.
 
+import { MESES } from './fechas.ts';
 import type { ColorTurno } from './turnos.ts';
 
 export type FamiliaColor = 'negro' | 'gris' | 'rojo' | 'naranja' | 'amarillo' | 'verde' | 'azul' | 'violeta' | 'rosa';
@@ -146,7 +147,6 @@ export interface LecturaPlanilla {
 
 // ---------- ayudas ----------
 
-export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 /** Sin tildes, en minúsculas y con los espacios justos: para comparar nombres. */

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileUp } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
-import { contexto, datosDelMes, mesActual, textoUnidad } from '@/lib/datos';
+import { datosDelMes, exigirUnidad, mesActual, textoUnidad } from '@/lib/datos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import type { TurnoCambio } from './HojaTurno';
@@ -17,8 +17,8 @@ export const metadata: Metadata = { title: 'Cuadrante · Relevo' };
 // El cuadrante de la unidad (S02): el calendario del mes, igual que la hoja que se imprime o se
 // descarga. Quien gestiona ve también los borradores, lo que falta o sobra, publica y valida.
 export default async function Cuadrante({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
   const { anio, mes } = leerMes((await searchParams).mes) ?? mesActual(u.zona);
   const datos = await datosDelMes(ctx, anio, mes);
   const siglas = new Map(datos.tipos.map((t) => [t.tipo, t.sigla]));

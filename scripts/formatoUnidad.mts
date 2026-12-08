@@ -4,7 +4,8 @@
 // igual. La app no saca la planilla así: saca el calendario de Relevo (calendarioMes).
 
 import ExcelJS from 'exceljs';
-import { diaSemanaIso, fechaDe, MESES, sumarDias, type FamiliaColor, type FormatoPlanilla, type TurnoLeido } from '../src/lib/planilla.ts';
+import { MESES } from '../src/lib/fechas.ts';
+import { diaSemanaIso, fechaDe, sumarDias, type FamiliaColor, type FormatoPlanilla, type TurnoLeido } from '../src/lib/planilla.ts';
 
 export interface LineaRejilla {
   texto: string;

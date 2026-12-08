@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { contexto } from '@/lib/datos';
+import { conUnidad, contexto } from '@/lib/datos';
 import { prepararImportacion, type Opciones } from '@/lib/importar';
 import { LIMITES } from '@/lib/planillaExcel';
 import { clienteServidor } from '@/lib/supabase/servidor';
@@ -8,8 +8,8 @@ import { clienteServidor } from '@/lib/supabase/servidor';
 // revisión, el formato, los nombres y los días en los que vale la otra hoja. Lee el archivo en
 // memoria, no lo guarda y no crea nada: devuelve la lectura comparada con lo que ya hay.
 export async function POST(request: NextRequest) {
-  const ctx = await contexto();
-  if (!ctx?.unidad) return NextResponse.json({ error: 'Hace falta iniciar sesión.' }, { status: 401 });
+  const ctx = conUnidad(await contexto());
+  if (!ctx) return NextResponse.json({ error: 'Hace falta iniciar sesión.' }, { status: 401 });
   if (!ctx.gestiona) return NextResponse.json({ error: 'Solo quien gestiona el cuadrante puede importar la planilla.' }, { status: 403 });
   let datos: FormData;
   try {

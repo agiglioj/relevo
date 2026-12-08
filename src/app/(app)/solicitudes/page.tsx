@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowLeftRight } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
-import { contexto, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
 import { cuandoFue, cuandoSera, fechaCorta, local } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { NOMBRE_SOLICITUD, type EstadoSolicitud, type TipoSolicitud } from '@/lib/turnos';
@@ -36,9 +36,9 @@ interface FilaParte {
 
 // Cambios (S04 y S13): lo que me piden, lo que he pedido y, si gestiono, lo que me toca aprobar.
 export default async function Solicitudes({ searchParams }: { searchParams: Promise<{ enviada?: string }> }) {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
-  const yo = ctx.persona!.id;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
+  const yo = ctx.persona.id;
   const sb = await clienteServidor();
   const [{ data: sols }, personas, tipos] = await Promise.all([
     sb.from('solicitudes').select('id,tipo,estado,solicitante_id,mensaje,motivo,caduca_en,created_at,resuelta_en').order('created_at', { ascending: false }).limit(60),

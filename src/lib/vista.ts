@@ -1,7 +1,7 @@
 // De las filas de la base a lo que pintan las piezas: tipos de turno con su color y horario, los
 // turnos agrupados por puesto (un turno partido es uno con sus tramos) y los nombres cortos.
 
-import { horaMas, local, sumarDias } from './fechas';
+import { horaMas, local } from './fechas';
 import type { TipoCalendario, TurnoLeido } from './planilla';
 import type { ColorTurno } from './turnos';
 
@@ -153,11 +153,4 @@ export function duracion(inicioIso: string, finIso: string): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
-}
-
-/** Los días de una semana de lunes a domingo, para recorrer un rango. */
-export function diasEntre(desde: string, hasta: string): string[] {
-  const dias: string[] = [];
-  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) dias.push(f);
-  return dias;
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Hand } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
-import { contexto, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
 import { fechaLargaMayuscula, local } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
@@ -23,9 +23,9 @@ interface FilaOferta {
 // Turnos libres (S06): un turno que quedó sin nadie y está abierto a quien quiera hacerlo. Cada
 // uno se apunta con la hora exacta; quien gestiona ve cómo se llena y elige a quién se lo da.
 export default async function Ofertas() {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
-  const yo = ctx.persona!.id;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
+  const yo = ctx.persona.id;
   const sb = await clienteServidor();
   const [{ data: ofertas }, tipos, personas] = await Promise.all([
     sb.from('ofertas').select('id,turno_id,estado,alcance,asignada_a,created_at').eq('nodo_id', u.nodoId).in('estado', ['abierta', 'asignada']).order('created_at', { ascending: false }).limit(40),

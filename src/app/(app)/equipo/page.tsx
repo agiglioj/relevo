@@ -4,21 +4,20 @@ import { redirect } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { ListaEquipo } from '@/componentes/Equipo';
-import { contexto, mesActual, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, mesActual, textoUnidad } from '@/lib/datos';
 import { leerEquipo } from '@/lib/equipo';
-import { claveMes, leerMes, mesSiguiente } from '@/lib/fechas';
+import { claveMes, leerMes, MESES, mesSiguiente } from '@/lib/fechas';
 import { horas } from '@/lib/formato';
 import { NOMBRE_PERIODO } from '@/lib/horas';
-import { MESES } from '@/lib/planilla';
 import s from '../app.module.css';
 
 export const metadata: Metadata = { title: 'Equipo y horas · Relevo' };
 
 // El equipo (S16): cada persona de la unidad con sus horas del mes y su saldo del año. Para quien gestiona.
 export default async function Equipo({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const ctx = (await contexto())!;
+  const ctx = await exigirUnidad();
   if (!ctx.gestiona) redirect('/mi-horario');
-  const u = ctx.unidad!;
+  const u = ctx.unidad;
   const { anio, mes } = leerMes((await searchParams).mes) ?? mesActual(u.zona);
   const antes = mesSiguiente(anio, mes, -1);
   const despues = mesSiguiente(anio, mes, 1);

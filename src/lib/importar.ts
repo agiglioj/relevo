@@ -3,11 +3,10 @@
 // devolverlo listo para revisar. No crea nada: lo aplica importar_turnos cuando el jefe confirma.
 
 import type { Base } from '@/lib/supabase/base';
-import { diaSemana, fechaCorta, fechaLarga } from './fechas';
+import { diaSemana, fechaCorta, fechaLarga, MESES } from './fechas';
 import {
   compararConRelevo,
   marcasEncontradas,
-  MESES,
   NOMBRE_FAMILIA,
   normalizar,
   type AvisoLectura,

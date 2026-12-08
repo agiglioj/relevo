@@ -41,7 +41,14 @@ export function Entrar({ volver, error: errorInicial }: { volver: string; error?
     });
     setOcupado(false);
     if (err) {
-      setError(err.status === 429 ? 'Has pedido varios códigos seguidos. Espera un minuto y vuelve a intentarlo.' : 'No se pudo mandar el código. Revisa el correo y vuelve a intentarlo.');
+      // 403: la base no deja crear la cuenta de un correo que nadie dio de alta (hook_antes_de_crear_usuario).
+      setError(
+        err.status === 429
+          ? 'Has pedido varios códigos seguidos. Espera un minuto y vuelve a intentarlo.'
+          : err.status === 403 || /dado de alta/i.test(err.message)
+            ? 'Ese correo no está dado de alta en Relevo. Entra con el que dio de alta tu unidad o pide que te den de alta.'
+            : 'No se pudo mandar el código. Revisa el correo y vuelve a intentarlo.',
+      );
       return;
     }
     setCorreo(limpio);

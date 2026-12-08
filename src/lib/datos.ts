@@ -3,6 +3,7 @@
 // borradores).
 
 import { cache } from 'react';
+import { redirect } from 'next/navigation';
 import type { Base } from '@/lib/supabase/base';
 import { DOCUMENTO_PRIVACIDAD } from './consentimiento';
 import { clienteServidor } from './supabase/servidor';
@@ -124,6 +125,31 @@ export const contexto = cache(async (): Promise<Contexto | null> => {
   return base;
 });
 
+/** Quien mira con su ficha y su unidad: lo que necesitan las páginas de la app. */
+export interface ContextoConUnidad extends Contexto {
+  persona: NonNullable<Contexto['persona']>;
+  unidad: Unidad;
+}
+
+/** El contexto con ficha y unidad, o null si le falta alguna de las dos. */
+export function conUnidad(ctx: Contexto | null): ContextoConUnidad | null {
+  return ctx?.persona && ctx.unidad ? { ...ctx, persona: ctx.persona, unidad: ctx.unidad } : null;
+}
+
+/**
+ * Al principio de cada página de la app. El layout comprueba lo mismo, pero un layout no impide
+ * que la página se ejecute: cada página se protege sola. Sin sesión va a /entrar; sin ficha o sin
+ * contrato vigente, a /sin-unidad; sin haber aceptado la privacidad, a /bienvenida.
+ */
+export const exigirUnidad = cache(async (): Promise<ContextoConUnidad> => {
+  const ctx = await contexto();
+  if (!ctx) redirect('/entrar');
+  const listo = conUnidad(ctx);
+  if (!listo) redirect('/sin-unidad');
+  if (!listo.consentido) redirect('/bienvenida');
+  return listo;
+});
+
 export function textoUnidad(u: Unidad | null): string {
   if (!u) return '';
   return u.centro ? `${u.nombre} · ${u.centro}` : u.nombre;
@@ -212,8 +238,8 @@ export async function leerPersonas(sb: Base): Promise<FilaPersona[]> {
   return (data ?? []) as FilaPersona[];
 }
 
-export async function datosDelMes(ctx: Contexto, anio: number, mes: number): Promise<DatosMes> {
-  const u = ctx.unidad!;
+export async function datosDelMes(ctx: ContextoConUnidad, anio: number, mes: number): Promise<DatosMes> {
+  const u = ctx.unidad;
   const sb = await clienteServidor();
   const { desde, hasta } = rejillaDelMes(anio, mes);
   const [filas, filasTipo, personas, cob, val] = await Promise.all([

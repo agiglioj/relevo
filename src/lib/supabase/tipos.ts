@@ -2551,6 +2551,7 @@ export type Database = {
         Returns: undefined
       }
       _cambios_solicitud: { Args: { p_solicitud: string }; Returns: string[] }
+      _cerrar_original: { Args: { p_original: string }; Returns: undefined }
       _clase_dia: { Args: { p_fecha: string; p_nodo: string }; Returns: string }
       _cobertura_clase: {
         Args: {
@@ -2801,7 +2802,6 @@ export type Database = {
         }[]
       }
       anonimizar_persona: { Args: { p_persona: string }; Returns: undefined }
-      anular_turno: { Args: { p_turno: string }; Returns: undefined }
       apuntarse: { Args: { p_oferta: string }; Returns: string }
       asignar_oferta: {
         Args: {
@@ -2890,8 +2890,9 @@ export type Database = {
       }
       crear_entidad: {
         Args: {
-          p_mi_nombre: string
-          p_mis_apellidos: string
+          p_admin_apellidos: string
+          p_admin_correo: string
+          p_admin_nombre: string
           p_nodo_raiz: string
           p_nombre: string
           p_tipo_raiz: string
@@ -2939,6 +2940,7 @@ export type Database = {
         }
         Returns: Json
       }
+      hook_antes_de_crear_usuario: { Args: { event: Json }; Returns: Json }
       horas_por_clase: {
         Args: {
           p_desde: string

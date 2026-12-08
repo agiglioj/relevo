@@ -7,9 +7,8 @@ import { EmptyState } from '@/componentes/Banner';
 import { SaldoHoras } from '@/componentes/SaldoHoras';
 import { TarjetaTurno } from '@/componentes/TarjetaTurno';
 import { COLUMNAS_TIPO_EXTERNO, etiquetaEvento, textoImporte, tipoExternoDeFila, trozosPorDia, type FilaTipoExterno } from '@/lib/agenda';
-import { contexto, datosDelMes, festivosDeLaUnidad, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
-import { claveMes, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
-import { MESES } from '@/lib/planilla';
+import { datosDelMes, exigirUnidad, festivosDeLaUnidad, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
+import { claveMes, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, MESES, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { textoMovimiento } from '@/lib/horas';
 import { duracion, turnosLogicos } from '@/lib/vista';
@@ -21,9 +20,9 @@ export const metadata: Metadata = { title: 'Mi horario · Relevo' };
 
 // Mi horario (S01): mis turnos del mes, los próximos con lo que puedo hacer con ellos y mis horas.
 export default async function MiHorario({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
-  const yo = ctx.persona!.id;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
+  const yo = ctx.persona.id;
   const elegido = leerMes((await searchParams).mes) ?? mesActual(u.zona);
   const { anio, mes } = elegido;
   const antes = mesSiguiente(anio, mes, -1);

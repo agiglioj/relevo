@@ -2,9 +2,8 @@
 // de cada mes, el sábado antes del primer y el segundo domingo...). Aquí, cómo se dicen en palabras
 // y qué partes de un turno se pueden fijar.
 
-import { horaMas } from './fechas';
+import { DIAS_LARGOS, horaMas } from './fechas';
 
-export const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const DIAS_PLURAL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
 
 export interface FijoVista {
@@ -98,12 +97,12 @@ function cuales(semanas: number[]): string {
 export function cuandoFijo(f: Pick<FijoVista, 'diaSemana' | 'semanas' | 'desplazamiento'>): string {
   const destino = (((f.diaSemana - 1 + f.desplazamiento) % 7) + 7) % 7;
   if (!f.semanas) return `Todos los ${DIAS_PLURAL[destino]}`;
-  const dia = DIAS_SEMANA[f.diaSemana - 1];
+  const dia = DIAS_LARGOS[f.diaSemana - 1];
   const lista = cuales(f.semanas);
   const del = `del ${lista.replace(/^el /, '')}`;
   let texto: string;
   if (f.desplazamiento === 0) texto = `${lista} ${dia} de cada mes`;
-  else if (f.desplazamiento === -1) texto = `el ${DIAS_SEMANA[destino]} antes ${del} ${dia} de cada mes`;
+  else if (f.desplazamiento === -1) texto = `el ${DIAS_LARGOS[destino]} antes ${del} ${dia} de cada mes`;
   else {
     const n = Math.abs(f.desplazamiento);
     texto = `${n} ${n === 1 ? 'día' : 'días'} ${f.desplazamiento < 0 ? 'antes' : 'después'} ${del} ${dia} de cada mes`;

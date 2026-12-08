@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AppBar } from '@/componentes/AppBar';
-import { contexto, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
 import { hoy } from '@/lib/fechas';
 import { COLUMNAS_FIJO, fijoDeFila, type FilaFijo } from '@/lib/fijos';
 import { clienteServidor } from '@/lib/supabase/servidor';
@@ -15,9 +15,9 @@ export const metadata: Metadata = { title: 'Secuencias · Relevo' };
 // fijos de quien tiene un régimen propio y la generación del cuadrante en borrador (primero los fijos,
 // después las secuencias), que solo rellena los huecos de la cobertura.
 export default async function Secuencias() {
-  const ctx = (await contexto())!;
+  const ctx = await exigirUnidad();
   if (!ctx.gestiona) redirect('/mi-horario');
-  const u = ctx.unidad!;
+  const u = ctx.unidad;
   const sb = await clienteServidor();
   const [tipos, personas, { data: ciclos }, { data: rotaciones }, { data: contratos }, { data: fijos }] = await Promise.all([
     leerTipos(sb, u),
@@ -69,7 +69,7 @@ export default async function Secuencias() {
           fijos={((fijos ?? []) as FilaFijo[]).map(fijoDeFila)}
           equipo={equipo}
           configura={ctx.configura}
-          entidad={ctx.persona!.entidadId}
+          entidad={ctx.persona.entidadId}
           nodo={u.nodoId}
           estamento={u.estamentoId}
           hoy={hoyU}

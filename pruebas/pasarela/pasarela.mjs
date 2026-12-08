@@ -153,9 +153,15 @@ async function acceso(req, res, ruta, url) {
     const b = (await leerCuerpo(req)) ?? {};
     const correo = String(b.email ?? '').trim().toLowerCase();
     if (!correo.includes('@')) return enviar(res, 400, { code: 'validation_failed', msg: 'Falta el correo', error_code: 'validation_failed' });
-    if (b.create_user === false) {
-      const r = await pool.query('select 1 from auth.users where lower(email) = $1', [correo]);
-      if (!r.rowCount) return enviar(res, 422, { code: 'otp_disabled', msg: 'Signups not allowed for otp', error_code: 'otp_disabled' });
+    const existe = (await pool.query('select 1 from auth.users where lower(email) = $1', [correo])).rowCount > 0;
+    if (b.create_user === false && !existe) {
+      return enviar(res, 422, { code: 'otp_disabled', msg: 'Signups not allowed for otp', error_code: 'otp_disabled' });
+    }
+    if (!existe) {
+      // Como Supabase con el hook «Before User Created» activado: antes de crear la cuenta pregunta a la base.
+      const { rows } = await pool.query('select public.hook_antes_de_crear_usuario($1::jsonb) as r', [JSON.stringify({ user: { email: correo } })]);
+      const error = rows[0].r?.error;
+      if (error) return enviar(res, error.http_code ?? 403, { msg: error.message });
     }
     const codigo = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     codigos.set(correo, { codigo, caduca: Date.now() + 10 * 60_000 });

@@ -1,7 +1,9 @@
 // Festivos del calendario público para un lugar y un año, con date-holidays.
-// Corre solo en el servidor: la ruta que trae los festivos los calcula aquí y se los
-// entrega a la función proponer_festivos de la base. Los datos de date-holidays
-// son CC BY-SA 4.0 (ver LICENCIAS.md); el código, ISC.
+// Los usa scripts/festivos.mts, que los compara con los calendarios oficiales y, en
+// modo json, saca la lista que se guarda con proponer_festivos (solo con la clave de
+// servicio): todavía no hay ruta ni tarea que los traiga sola. La página de festivos
+// toma de aquí el nombre de la región y la fuente. Los datos de date-holidays son
+// CC BY-SA 4.0 (ver LICENCIAS.md); el código, ISC.
 //
 // Lo que no trae: los festivos locales de cada municipio (en Palma, el 20 de enero
 // y el 24 de junio). Esos los añade a mano quien revisa los festivos.

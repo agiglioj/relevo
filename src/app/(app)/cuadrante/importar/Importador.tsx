@@ -20,8 +20,7 @@ import {
   type DiaImportado,
   type TurnoImportado,
 } from '@/componentes/Importar';
-import { fechaConAnio } from '@/lib/fechas';
-import { MESES } from '@/lib/planilla';
+import { fechaConAnio, MESES } from '@/lib/fechas';
 import { comoJson } from '@/lib/supabase/base';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import type { DiaApi, RespuestaImportar, TurnoApi } from '@/lib/importar';

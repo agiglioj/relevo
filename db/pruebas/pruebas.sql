@@ -55,9 +55,19 @@ select (current_date + 14 + (8 - extract(isodow from current_date + 14)::int) % 
 select prueba.ver('d1 (lunes)', :'d1');
 
 \echo '== 1. Alta de la organización'
+-- La abre el servidor con la clave de servicio; con una sesión de la app no se puede.
 select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
 set role authenticated;
-select public.crear_entidad('Clínica de Prueba', 'Europe/Madrid', 'Clínica de Prueba', 'centro', 'Ana', 'Prueba Uno') as entidad \gset
+select prueba.error('select public.crear_entidad(''Otra'', ''Europe/Madrid'', ''Otra'', ''centro'', ''Ana'', ''Prueba Uno'', ''ana@prueba.test'')',
+  'permission denied', 'con una sesión de la app nadie abre una organización');
+set role service_role;
+select prueba.error('select public.crear_entidad(''Otra'', ''Europe/Madrid'', ''Otra'', ''centro'', ''Ana'', ''Prueba Uno'', '' '')',
+  'Falta el correo', 'sin el correo del administrador no se abre');
+select public.crear_entidad('Clínica de Prueba', 'Europe/Madrid', 'Clínica de Prueba', 'centro', 'Ana', 'Prueba Uno', 'Ana@Prueba.test ') as entidad \gset
+set role authenticated;
+select prueba.ok(public.vincular_cuenta() = 1, 'la administradora entra con su correo y su cuenta se une a su ficha');
+select prueba.ok((select string_agg(c.rol, ',') from public.cargos c join public.personas p on p.id = c.persona_id
+                  where p.usuario_id = :'u_ana' and c.entidad_id = :'entidad') = 'administrador', 'y es la administradora');
 select id as raiz from public.nodos where entidad_id = :'entidad' and padre_id is null \gset
 insert into public.nodos (entidad_id, padre_id, nombre, tipo) values (:'entidad', :'raiz', 'UCI', 'unidad') returning id as uci \gset
 insert into public.nodos (entidad_id, padre_id, nombre, tipo, zona_horaria) values (:'entidad', :'raiz', 'UCI Santiago', 'unidad', 'America/Santiago') returning id as scl \gset
@@ -75,6 +85,15 @@ select prueba.ok(:'p_ana' = (select id from public.personas where usuario_id = :
 insert into public.cargos (entidad_id, persona_id, nodo_id, rol) values (:'entidad', :'p_jorge', :'uci', 'jefe_servicio');
 
 \echo '== 2. Cada uno entra y se vincula por su correo'
+-- Antes de crear una cuenta, Supabase Auth pregunta a la base (hook «Before User Created»).
+set role supabase_auth_admin;
+select public.hook_antes_de_crear_usuario('{"user": {"email": " Bea@Prueba.TEST"}}') as h_si,
+       public.hook_antes_de_crear_usuario('{"user": {"email": "nadie@prueba.test"}}') as h_no \gset
+set role authenticated;
+select prueba.ok(:'h_si'::jsonb = '{}'::jsonb, 'un correo dado de alta puede crear su cuenta');
+select prueba.ok((:'h_no'::jsonb -> 'error' ->> 'http_code') = '403' and (:'h_no'::jsonb -> 'error' ->> 'message') like '%no está dado de alta%',
+  'uno que nadie dio de alta, no: la cuenta no se crea');
+select prueba.error('select public.hook_antes_de_crear_usuario(''{}'')', 'permission denied', 'y desde la app no se puede llamar');
 select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
 select prueba.ok(public.vincular_cuenta() = 1, 'Jorge queda vinculado');
 select set_config('request.jwt.claims', json_build_object('sub', :'u_bea')::text, false) \gset x_
@@ -1086,12 +1105,18 @@ select public.fraccionar_turno(:'q_partp', jsonb_build_array(
 select public.quitar_turno(:'q_partp') as q_n \gset
 select prueba.ok(:q_n = 2
                  and (select string_agg(estado, ',' order by inicio) from public.turnos where turno_origen_id = :'q_partp') = 'anulado,anulado'
-                 and (select estado from public.turnos where id = :'q_partp') = 'fraccionado',
-  'una publicada por tramos se anula tramo a tramo y el original queda como historia');
+                 and (select estado from public.turnos where id = :'q_partp') = 'anulado',
+  'una publicada por tramos se anula tramo a tramo, y el original con ellos');
 reset role;
 select prueba.ok((select count(*) from public.avisos where asunto = 'Se quitó un turno' and persona_id in (:'p_ana', :'p_jorge') and cuerpo like '%24/05/2028%') = 2,
   'con aviso a las dos personas');
 set role authenticated;
+-- El 24 le toca a Ana por la secuencia de la G24 cada tres días (13e): el día quedó libre.
+select public.materializar_ciclos(:'im_uci', :'med', '2028-05-24', '2028-05-24') \gset x_
+select prueba.ok((select string_agg(pe.nombre || ' ' || t.estado, ',') from public.turnos t join public.personas pe on pe.id = t.persona_id
+                  where t.nodo_id = :'im_uci' and t.tipo_turno_id = :'im_g24' and t.origen = 'ciclo'
+                    and (t.inicio at time zone 'Europe/Madrid')::date = '2028-05-24') = 'Ana borrador',
+  'y el día queda libre: la secuencia vuelve a poner la guardia');
 select prueba.error(format('select public.quitar_turno(%L)', :'q_partp'), 'ya no está', 'quitarla otra vez no hace nada');
 select prueba.error(format('select public.quitar_turno(%L)', :'q_hecho'), 'ya está hecho', 'lo hecho no se quita');
 
@@ -1139,6 +1164,14 @@ select prueba.ok((select string_agg(format('%s %s %s', to_char(t.inicio at time 
 select prueba.ok((select count(*) from public.turnos t where t.nodo_id = :'im_uci' and t.tipo_turno_id = :'im_g24' and t.turno_origen_id is null
                     and t.estado in ('borrador', 'fraccionado') and (t.inicio at time zone 'Europe/Madrid')::date in ('2028-06-04', '2028-06-06', '2028-06-11', '2028-06-24', '2028-06-27')) = 5,
   'las secuencias no ponen otra guardia los días de un fijo');
+select prueba.ok((select count(*) filter (where t.origen = 'fijo') || '/' || count(*) from public.turnos t
+                  where t.nodo_id = :'im_uci' and t.turno_origen_id is null and t.estado in ('borrador', 'fraccionado')
+                    and ((t.persona_id = :'p_ana' and (t.inicio at time zone 'Europe/Madrid')::date in ('2028-06-03', '2028-06-04', '2028-06-10', '2028-06-11'))
+                      or (t.persona_id = :'p_jorge' and t.tipo_turno_id = :'im_g24' and (t.inicio at time zone 'Europe/Madrid')::date = '2028-06-24')
+                      or (t.estado = 'fraccionado' and (t.inicio at time zone 'Europe/Madrid')::date in ('2028-06-06', '2028-06-27')))) = '7/7'
+                 and exists (select 1 from public.turnos t where t.nodo_id = :'im_uci' and t.origen = 'ciclo'
+                               and t.inicio >= timestamp '2028-06-01' at time zone 'Europe/Madrid' and t.inicio < timestamp '2028-07-01' at time zone 'Europe/Madrid'),
+  'lo que ponen los fijos dice que viene de un fijo, y lo de las secuencias, de una secuencia');
 select prueba.ok((select count(*) from public.turnos where nodo_id = :'im_uci' and persona_id = :'p_jorge' and tipo_turno_id = :'im_d12'
                     and (inicio at time zone 'Europe/Madrid')::date in ('2028-06-06', '2028-06-27')) = 0
                  and (select count(*) from public.turnos where nodo_id = :'im_uci' and persona_id = :'p_jorge' and tipo_turno_id = :'im_d12'
@@ -1372,8 +1405,11 @@ select prueba.ok((select tipo_externo_id is null from public.turnos_externos whe
 select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
 
 \echo '== 15. Otra organización y accesos sin sesión'
+set role service_role;
+select public.crear_entidad('Otra Clínica', 'Europe/Madrid', 'Otra Clínica', 'centro', 'Olga', 'Externa', 'olga@otra.test') \gset x_
+set role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', :'u_olga')::text, false) \gset x_
-select public.crear_entidad('Otra Clínica', 'Europe/Madrid', 'Otra Clínica', 'centro', 'Olga', 'Externa') \gset x_
+select prueba.ok(public.vincular_cuenta() = 1, 'Olga entra en la suya');
 select prueba.ok((select count(*) from public.turnos) = 0 and (select count(*) from public.personas) = 1, 'Olga solo ve lo suyo');
 select prueba.ok((select count(*) from public.formatos_planilla) = 0 and (select count(*) from public.nombres_planilla) = 0, 'ni el formato de la planilla de otra organización');
 select prueba.error(format('select public.proponer_traspaso(%L, %L)', :'t_ana_dom', :'p_bea'), 'perteneces', 'Olga no puede pedir cambios en otra organización');
@@ -1383,7 +1419,7 @@ select prueba.error('select public._aplicar_solicitud(gen_random_uuid(), true, '
 select prueba.error('select public.marcar_realizados()', 'permission denied', 'la tarea periódica tampoco');
 set role anon;
 select prueba.error('select count(*) from public.turnos', 'permission denied', 'sin sesión no se lee nada');
-select prueba.error('select public.crear_entidad(''a'',''Europe/Madrid'',''a'',''a'',''a'',''a'')', 'permission denied', 'sin sesión no se crea nada');
+select prueba.error('select public.crear_entidad(''a'',''Europe/Madrid'',''a'',''a'',''a'',''a'',''a@a.test'')', 'permission denied', 'sin sesión no se crea nada');
 
 \echo '== 16. Supresión de datos y borrado de una organización'
 set role authenticated;

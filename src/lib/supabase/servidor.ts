@@ -25,10 +25,3 @@ export async function clienteServidor(): Promise<Base> {
     },
   });
 }
-
-/** Un mensaje de error de la base que se puede enseñar tal cual (los de las funciones van en español). */
-export function mensajeDeError(e: { message?: string; code?: string } | null | undefined): string {
-  if (!e) return 'Algo falló. Vuelve a intentarlo.';
-  if (e.code === 'PGRST301' || e.code === '42501') return 'No tienes permiso para hacer esto.';
-  return e.message ?? 'Algo falló. Vuelve a intentarlo.';
-}

@@ -73,13 +73,6 @@ export function textoImporte(importe: number | null, moneda: string | null): str
   return Number.isInteger(valor) ? String(valor) : valor.toFixed(dec).replace('.', ',');
 }
 
-/** «450 €», «60.000 CLP». */
-export function importeConMoneda(importe: number, moneda: string): string {
-  const dec = MONEDAS[moneda]?.decimales ?? 2;
-  const n = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: dec }).format(importe / 10 ** dec);
-  return moneda === 'EUR' ? `${n} €` : `${n} ${moneda}`;
-}
-
 /** 1440 da «24 h»; 4320, «3 días»; 90, «1 h 30 min». */
 export function duracionTexto(minutos: number): string {
   if (minutos >= 2880 && minutos % 1440 === 0) return `${minutos / 1440} días`;

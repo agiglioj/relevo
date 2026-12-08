@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { AppBar } from '@/componentes/AppBar';
 import { ListaAusencias, type AusenciaVista, type EstadoAusencia } from '@/componentes/Ausencias';
 import { COMO_AUSENCIA, type TurnoEnFechas } from '@/lib/ausencias';
-import { contexto, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
 import { diasDe, fechaCorta, hoy, local, rangoFechas, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import type { TipoAusencia } from '@/lib/turnos';
@@ -31,9 +31,9 @@ function nTurnos(n: number): string {
 // Ausencias (S07, S15): avisar de una baja, un curso o lo que sea; pedir vacaciones o un permiso. El
 // jefe aprueba lo que espera su visto bueno, ve las del equipo y puede registrar una por otra persona.
 export default async function Ausencias() {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
-  const yo = ctx.persona!.id;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
+  const yo = ctx.persona.id;
   const sb = await clienteServidor();
   const hoyU = hoy(u.zona);
   const ahora = new Date();
@@ -110,7 +110,7 @@ export default async function Ausencias() {
         <NuevaAusencia
           hoy={hoyU}
           zona={u.zona}
-          entidad={ctx.persona!.entidadId}
+          entidad={ctx.persona.entidadId}
           misTurnos={misTurnos}
           miembros={ctx.gestiona ? miembros.filter((m) => m.id !== yo) : undefined}
           turnosEquipo={turnosEquipo}

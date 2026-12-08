@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { AppBar } from '@/componentes/AppBar';
 import type { ReglaVista } from '@/componentes/Reglas';
-import { contexto, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
 import { fechaConAnio, hoy } from '@/lib/fechas';
 import { COLUMNAS_REGLA, textoDoble, type FilaDoble, type FilaRegla } from '@/lib/reglas';
 import { clienteServidor } from '@/lib/supabase/servidor';
@@ -22,8 +22,8 @@ function vigencia(desde: string | null, hasta: string | null): string | null {
 // su cobertura. Quien configura la unidad crea y cambia las reglas; quien define la cobertura, la
 // guardia doble; el resto las ve. Las reglas de una persona solo las ven ella y quien gestiona.
 export default async function Reglas() {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
   const sb = await clienteServidor();
   const hoyU = hoy(u.zona);
   const [{ data: filas }, { data: nodos }, { data: estamentos }, tipos, personas, { data: contratos }, { data: coberturas }, { data: cobertura }] =
@@ -112,7 +112,7 @@ export default async function Reglas() {
           reglas={vistas}
           filas={reglas.filter((x) => x.nodo_id === u.nodoId)}
           puede={ctx.configura}
-          entidad={ctx.persona!.entidadId}
+          entidad={ctx.persona.entidadId}
           nodo={u.nodoId}
           estamento={u.estamentoId}
           nombreEstamento={u.estamento}

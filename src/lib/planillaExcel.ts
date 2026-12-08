@@ -8,6 +8,7 @@
 // la planilla de Miramar (una hoja de Google que se descarga como .xlsx).
 
 import ExcelJS from 'exceljs';
+import { MESES } from './fechas.ts';
 import {
   canonizarNombres,
   rangoCorto,
@@ -16,7 +17,6 @@ import {
   familiaDeColor,
   fechaDe,
   leerDias,
-  MESES,
   normalizar,
   type AvisoLectura,
   type CoberturaPlanilla,

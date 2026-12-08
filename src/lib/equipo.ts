@@ -2,7 +2,7 @@
 // lo realizado y la jornada de cada mes, el saldo del año y los apuntes del jefe.
 
 import type { Base } from '@/lib/supabase/base';
-import type { Contexto } from './datos';
+import type { ContextoConUnidad } from './datos';
 import { datosDelMes, leerPersonas, leerTipos } from './datos';
 import { fechaConAnio, hoy, local, ultimoDia } from './fechas';
 import {
@@ -57,8 +57,8 @@ export interface PersonaEquipo {
 }
 
 /** Las personas con contrato en la unidad y estamento de quien mira, con sus horas del mes. */
-export async function leerEquipo(ctx: Contexto, anio: number, mes: number): Promise<{ personas: PersonaEquipo[]; corte: string | null }> {
-  const u = ctx.unidad!;
+export async function leerEquipo(ctx: ContextoConUnidad, anio: number, mes: number): Promise<{ personas: PersonaEquipo[]; corte: string | null }> {
+  const u = ctx.unidad;
   const sb = await clienteServidor();
   const { data: enUnidad } = await sb.from('contratos').select(COLUMNAS_CONTRATO).eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId);
   const ids = [...new Set((enUnidad ?? []).map((k) => k.persona_id as string))];
@@ -123,8 +123,8 @@ export interface FichaHoras {
 }
 
 /** La ficha de horas de una persona en un año. null si quien mira no la ve. */
-export async function fichaHoras(sb: Base, ctx: Contexto, personaId: string, anio: number): Promise<FichaHoras | null> {
-  const u = ctx.unidad!;
+export async function fichaHoras(sb: Base, ctx: ContextoConUnidad, personaId: string, anio: number): Promise<FichaHoras | null> {
+  const u = ctx.unidad;
   const [personas, { data: contratos }, tipos, { data: turnos }, { data: saldos }, { data: apuntes }] = await Promise.all([
     leerPersonas(sb),
     sb.from('contratos').select(COLUMNAS_CONTRATO).eq('persona_id', personaId).order('vigente_desde'),

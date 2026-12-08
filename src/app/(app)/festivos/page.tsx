@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import type { FestivoVista } from '@/componentes/Festivos';
-import { contexto, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, textoUnidad } from '@/lib/datos';
 import { diaSemana, fechaLarga, festivoEnAnio, hoy } from '@/lib/fechas';
 import { FUENTE_FESTIVOS, nombreRegion } from '@/lib/festivos';
 import { clienteServidor } from '@/lib/supabase/servidor';
@@ -30,8 +30,8 @@ interface FilaFestivo {
 // repetirse cada año, en su fecha o con la Semana Santa. Si un día tiene dos (uno que se repite y el que el calendario
 // trajo antes de decirlo), se muestra el más cercano a la unidad y, entre iguales, el manual.
 export default async function Festivos({ searchParams }: { searchParams: Promise<{ anio?: string }> }) {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
   const anioPedido = Number((await searchParams).anio);
   const anio = anioPedido >= 2000 && anioPedido <= 2100 ? anioPedido : Number(hoy(u.zona).slice(0, 4));
   const sb = await clienteServidor();
@@ -97,7 +97,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
           fuente={FUENTE_FESTIVOS}
           festivos={lista}
           puedeRevisar={puede.data === true}
-          entidad={ctx.persona!.entidadId}
+          entidad={ctx.persona.entidadId}
           nodo={lugar?.id ?? u.nodoId}
         />
       </main>

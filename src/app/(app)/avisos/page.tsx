@@ -3,7 +3,7 @@ import { Bell } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
 import type { AvisoVista, TipoAvisoApp } from '@/componentes/Avisos';
-import { contexto, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, textoUnidad } from '@/lib/datos';
 import { cuandoFue } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { ListaDeAvisos } from './ListaDeAvisos';
@@ -37,14 +37,14 @@ function destino(enlace: string | null): string | undefined {
 }
 
 export default async function Avisos() {
-  const ctx = (await contexto())!;
+  const ctx = await exigirUnidad();
   const sb = await clienteServidor();
   const { data } = await sb.from('avisos').select('id,tipo,asunto,cuerpo,enlace,visto_en,created_at').order('created_at', { ascending: false }).limit(60);
   const avisos: AvisoVista[] = (data ?? []).map((a) => ({
     id: a.id,
     tipo: TIPO[a.tipo] ?? 'resultado',
     texto: a.cuerpo ? `${a.asunto}. ${a.cuerpo}` : a.asunto,
-    cuando: cuandoFue(a.created_at, ctx.unidad!.zona),
+    cuando: cuandoFue(a.created_at, ctx.unidad.zona),
     leido: !!a.visto_en,
     href: destino(a.enlace),
   }));

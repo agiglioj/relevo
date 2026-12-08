@@ -256,6 +256,7 @@ create table public.ciclos (
   activo boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  fin_de_semana boolean not null default true,
   unique (id, entidad_id),
   unique nulls not distinct (nodo_id, estamento_id, nombre),
   foreign key (nodo_id, entidad_id) references public.nodos (id, entidad_id) on delete no action,
@@ -263,7 +264,6 @@ create table public.ciclos (
 );
 comment on table public.ciclos is
   'Patrones que se repiten: cuarto turno (D-N-L-L), tercer turno, 24 h cada 6 días...';
-alter table public.ciclos add column fin_de_semana boolean not null default true;
 comment on column public.ciclos.fin_de_semana is
   'Si la secuencia se hace el fin de semana. Si no, lo que le toca en sábado o domingo queda vacante y la secuencia sigue: la diagonal del D12 de Miramar, cada 6 días sin sábados ni domingos.';
 create index ciclos_estamento_idx on public.ciclos (estamento_id);
@@ -430,7 +430,7 @@ create table public.turnos (
   estado text not null default 'borrador'
     check (estado in ('borrador', 'publicado', 'realizado', 'fraccionado', 'anulado')),
   origen text not null default 'manual'
-    check (origen in ('manual', 'ciclo', 'generador', 'permuta', 'traspaso', 'fraccionamiento', 'oferta', 'ajuste')),
+    check (origen in ('manual', 'ciclo', 'fijo', 'generador', 'permuta', 'traspaso', 'fraccionamiento', 'oferta', 'ajuste')),
   turno_origen_id uuid,
   publicado_en timestamptz,
   nota text check (char_length(nota) <= 500),
@@ -2138,41 +2138,58 @@ $$;
 
 -- 11. Funciones de cambios ------------------------------------------------
 
--- Alta de una organización: la entidad, su nodo raíz y quien la crea como
--- administrador. Lo demás (árbol, estamentos, sistemas de turno) lo pregunta
--- el asistente de alta.
+-- Alta de una organización: la entidad, su nodo raíz y su administrador, con el
+-- correo con que va a entrar. Solo la llama el servidor, con la clave de
+-- servicio: desde la app nadie abre una organización. El administrador queda
+-- dado de alta como cualquier otra persona, y su cuenta se une a esa ficha la
+-- primera vez que entra (vincular_cuenta). El árbol, los estamentos y los tipos
+-- de turno se configuran después.
 create or replace function public.crear_entidad(
   p_nombre text, p_zona_horaria text, p_nodo_raiz text, p_tipo_raiz text,
-  p_mi_nombre text, p_mis_apellidos text)
+  p_admin_nombre text, p_admin_apellidos text, p_admin_correo text)
 returns uuid
 language plpgsql security definer
 set search_path = public, extensions, pg_temp
 as $$
 declare
-  v_uid uuid := auth.uid();
-  v_correo text;
   v_entidad uuid;
   v_nodo uuid;
   v_persona uuid;
 begin
-  if v_uid is null then
-    raise exception 'Hace falta iniciar sesión.';
-  end if;
-  select u.email into v_correo from auth.users u where u.id = v_uid;
-  if v_correo is null then
-    raise exception 'La cuenta no tiene correo.';
+  if nullif(btrim(p_admin_correo), '') is null then
+    raise exception 'Falta el correo del administrador.';
   end if;
   insert into public.entidades (nombre) values (btrim(p_nombre)) returning id into v_entidad;
   insert into public.nodos (entidad_id, nombre, tipo, zona_horaria)
   values (v_entidad, btrim(p_nodo_raiz), coalesce(nullif(btrim(p_tipo_raiz), ''), 'centro'), p_zona_horaria)
   returning id into v_nodo;
-  insert into public.personas (entidad_id, usuario_id, nombre, apellidos)
-  values (v_entidad, v_uid, btrim(p_mi_nombre), btrim(p_mis_apellidos))
+  insert into public.personas (entidad_id, nombre, apellidos)
+  values (v_entidad, btrim(p_admin_nombre), btrim(p_admin_apellidos))
   returning id into v_persona;
-  insert into public.correos (entidad_id, persona_id, correo) values (v_entidad, v_persona, lower(v_correo));
+  insert into public.correos (entidad_id, persona_id, correo) values (v_entidad, v_persona, lower(btrim(p_admin_correo)));
   insert into public.cargos (entidad_id, persona_id, nodo_id, rol) values (v_entidad, v_persona, v_nodo, 'administrador');
   return v_entidad;
 end
+$$;
+
+-- Supabase Auth la llama antes de crear una cuenta (hook «Before User Created»,
+-- que se activa en el panel del proyecto). Solo se crea la cuenta de un correo
+-- dado de alta en alguna organización; a cualquier otro se le responde con un
+-- error y no se crea nada. Las cuentas que ya existen no pasan por aquí.
+create or replace function public.hook_antes_de_crear_usuario(event jsonb)
+returns jsonb
+language sql stable security definer
+set search_path = public, extensions, pg_temp
+as $$
+  select case
+    when exists (
+      select 1 from public.correos c
+      where lower(c.correo) = lower(btrim(event -> 'user' ->> 'email')))
+    then '{}'::jsonb
+    else jsonb_build_object('error', jsonb_build_object(
+      'http_code', 403,
+      'message', 'Este correo no está dado de alta en Relevo. Pide a quien organiza los turnos de tu unidad que te dé de alta.'))
+  end
 $$;
 
 -- Da de alta a una persona en un nodo y estamento, con su jornada. Si el
@@ -2329,15 +2346,10 @@ begin
     group by c.fecha, c.tipo_turno_id
   ),
   ya as (
-    -- Puestos que ya hay cada día por tipo: un turno por tramos cuenta una vez.
-    select (x.inicio at time zone n.zona_horaria)::date as fecha, x.tipo_turno_id, count(*) as n
-    from public.turnos x
-    join public.nodos n on n.id = x.nodo_id
-    where x.nodo_id = p_nodo and x.estamento_id = p_estamento
-      and x.turno_origen_id is null
-      and x.estado in ('borrador', 'publicado', 'realizado', 'fraccionado')
-      and x.inicio >= (p_desde::timestamp at time zone n.zona_horaria) - interval '1 day'
-      and x.inicio < ((p_hasta + 1)::timestamp at time zone n.zona_horaria) + interval '1 day'
+    -- Puestos vivos que ya hay cada día por tipo, como los cuenta la cobertura:
+    -- un turno por tramos cuenta una vez, y uno con todos sus tramos quitados, ninguna.
+    select p.fecha, p.tipo_turno_id, count(*) as n
+    from public._puestos(p_nodo, p_estamento, p_desde, p_hasta, array['borrador', 'publicado', 'realizado']) p
     group by 1, 2
   ),
   candidatos as (
@@ -2443,10 +2455,9 @@ begin
           and (x.inicio at time zone v_zona)::date = v_dia) then
         continue;
       else
-        select count(*) into v_ya from public.turnos x
-        where x.nodo_id = p_nodo and x.estamento_id = p_estamento and x.tipo_turno_id = v_f.tipo_turno_id
-          and x.turno_origen_id is null and x.estado in ('borrador', 'publicado', 'realizado', 'fraccionado')
-          and (x.inicio at time zone v_zona)::date = v_dia;
+        select count(*) into v_ya
+        from public._puestos(p_nodo, p_estamento, v_dia, v_dia, array['borrador', 'publicado', 'realizado']) p
+        where p.tipo_turno_id = v_f.tipo_turno_id;
         select max(c.requeridas) into v_req
         from public._cobertura_rango(p_nodo, p_estamento, v_dia, v_dia, array['borrador', 'publicado', 'realizado']) c
         where c.tipo_turno_id = v_f.tipo_turno_id;
@@ -2458,10 +2469,10 @@ begin
         begin
           if v_pi = v_ini and v_pf = v_fin then
             insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
-            values (v_f.entidad_id, p_nodo, p_estamento, v_f.tipo_turno_id, v_f.persona_id, v_ini, v_fin, 'borrador', 'ciclo');
+            values (v_f.entidad_id, p_nodo, p_estamento, v_f.tipo_turno_id, v_f.persona_id, v_ini, v_fin, 'borrador', 'fijo');
           else
             insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
-            values (v_f.entidad_id, p_nodo, p_estamento, v_f.tipo_turno_id, null, v_ini, v_fin, 'borrador', 'ciclo')
+            values (v_f.entidad_id, p_nodo, p_estamento, v_f.tipo_turno_id, null, v_ini, v_fin, 'borrador', 'fijo')
             returning id into v_id;
             v_tramos := '[]';
             if v_pi > v_ini then
@@ -2593,18 +2604,12 @@ begin
   delete from public.turnos t where t.id = any (v_ids) and t.estado = 'borrador' and t.turno_origen_id is not null;
   delete from public.turnos t where t.id = any (v_ids) and t.estado = 'borrador'
     and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id);
-  -- Un turno por tramos se va con sus tramos: se borra si ya no le queda ninguno y
-  -- se anula si los que le quedan están anulados.
-  delete from public.turnos t
+  -- Un turno por tramos se va con sus tramos.
+  perform public._cerrar_original(t.id)
+  from public.turnos t
   where t.nodo_id = p_nodo and t.estamento_id = p_estamento and t.estado = 'fraccionado' and t.inicio > now()
     and extract(year from t.inicio at time zone v_n.zona_horaria) = p_ejercicio
-    and extract(month from t.inicio at time zone v_n.zona_horaria) = p_periodo
-    and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id);
-  update public.turnos t set estado = 'anulado'
-  where t.nodo_id = p_nodo and t.estamento_id = p_estamento and t.estado = 'fraccionado' and t.inicio > now()
-    and extract(year from t.inicio at time zone v_n.zona_horaria) = p_ejercicio
-    and extract(month from t.inicio at time zone v_n.zona_horaria) = p_periodo
-    and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id and x.estado in ('borrador', 'publicado', 'realizado'));
+    and extract(month from t.inicio at time zone v_n.zona_horaria) = p_periodo;
   return v_total;
 end
 $$;
@@ -2818,6 +2823,24 @@ begin
   end loop;
   return v_ids;
 end
+$$;
+
+-- Cierra el original de un turno por tramos cuando le quitan los tramos: sin
+-- ninguno, se borra; si los que le quedan están todos anulados, se anula. Si le
+-- queda alguno vivo, sigue como está. Lo llaman quitar_turno, importar_turnos y
+-- eliminar_propuesta, para que un puesto quitado no siga ocupando su día.
+create or replace function public._cerrar_original(p_original uuid)
+returns void
+language sql security definer
+set search_path = public, extensions, pg_temp
+as $$
+  delete from public.turnos t
+  where t.id = p_original and t.estado = 'fraccionado'
+    and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id);
+  update public.turnos t set estado = 'anulado'
+  where t.id = p_original and t.estado = 'fraccionado'
+    and not exists (select 1 from public.turnos x
+                    where x.turno_origen_id = t.id and x.estado in ('borrador', 'publicado', 'realizado'));
 $$;
 
 -- Aplica los cambios de una solicitud (sin reglas) y devuelve los turnos
@@ -3380,29 +3403,6 @@ begin
 end
 $$;
 
-create or replace function public.anular_turno(p_turno uuid)
-returns void
-language plpgsql security definer
-set search_path = public, extensions, pg_temp
-as $$
-declare
-  v_t public.turnos;
-begin
-  select * into v_t from public.turnos where id = p_turno for update;
-  if not found or not public.puede('gestionar', v_t.nodo_id, v_t.estamento_id) then
-    raise exception 'No tienes permiso para anular este turno.';
-  end if;
-  if v_t.estado not in ('publicado', 'realizado') then
-    raise exception 'Solo se anulan turnos publicados o realizados.';
-  end if;
-  update public.turnos set estado = 'anulado' where id = p_turno;
-  if v_t.persona_id is not null then
-    perform public._avisar(array[v_t.persona_id], 'turno', 'Se anuló un turno',
-      format('Se anuló tu %s.', public._describir_turno(p_turno)), '/mi-horario');
-  end if;
-end
-$$;
-
 -- El coordinador y los cargos de encima cambian los turnos sin pasar por una
 -- solicitud. Reasignar: el turno pasa a otra persona (o a nadie). En un
 -- borrador basta con cambiarlo; en lo publicado se revisan las reglas y se
@@ -3632,13 +3632,11 @@ begin
   delete from public.turnos where turno_origen_id = v_origen and estado = 'borrador';
   get diagnostics v_borrados = row_count;
   v_n := v_n + v_borrados;
-  if not exists (select 1 from public.turnos where turno_origen_id = v_origen) then
-    delete from public.turnos where id = v_origen and estado in ('borrador', 'fraccionado');
-    get diagnostics v_borrados = row_count;
-    if v_borrados > 0 and v_n = 0 then
-      v_n := 1;
-    end if;
-  end if;
+  delete from public.turnos t where t.id = v_origen and t.estado = 'borrador'
+    and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id);
+  get diagnostics v_borrados = row_count;
+  v_n := v_n + v_borrados;
+  perform public._cerrar_original(v_origen);
   return v_n;
 end
 $$;
@@ -3888,8 +3886,9 @@ as $$
 $$;
 
 -- La persona pide una ausencia. Pedirla no toca sus turnos; si tiene alguno en
--- esas fechas, el aviso al jefe lo dice. El detalle no va en el aviso (sale por
--- push y por correo): el jefe lo lee en la app.
+-- esas fechas, el aviso al jefe lo dice. El detalle no va en el aviso, que se
+-- pensó para salir también por push y por correo (todavía no hay quien los
+-- mande): el jefe lo lee en la app.
 create or replace function public.pedir_ausencia(
   p_entidad uuid, p_tipo text, p_inicio timestamptz, p_fin timestamptz, p_detalle text default null)
 returns uuid
@@ -4852,9 +4851,10 @@ begin
 end
 $$;
 
--- Festivos del calendario público para el nodo que dice su país y un año. Los
--- trae una función del servidor con date-holidays, una vez al año y cuando se
--- pone o cambia el país de un nodo. Entran como propuestos y ya cuentan; a quien
+-- Festivos del calendario público para el nodo que dice su país y un año. La
+-- lista sale de date-holidays (scripts/festivos.mts, modo json) y la entrega
+-- quien tiene la clave de servicio: todavía no hay tarea anual ni se piden solos
+-- al poner o cambiar el país de un nodo. Entran como propuestos y ya cuentan; a quien
 -- define la cobertura de ese lugar le llega el aviso para revisarlos. Repetirlo
 -- no duplica ni revive uno descartado, y no propone un día que ya cubre uno que
 -- se repite cada año en ese lugar.
@@ -5105,9 +5105,11 @@ begin
         end if;
         update public.turnos set estado = 'anulado' where id = v_id;
       end loop;
+      perform public._cerrar_original(v_e.puesto);
       v_anulados := v_anulados + 1;
     else
-      delete from public.turnos t where t.id = any (v_ids || v_e.puesto);
+      delete from public.turnos t where t.id = any (v_ids);
+      perform public._cerrar_original(v_e.puesto);
       v_borrados := v_borrados + 1;
     end if;
   end loop;
@@ -5659,7 +5661,6 @@ to authenticated;
 
 -- lo que llama la app
 grant execute on function
-  public.crear_entidad(text, text, text, text, text, text),
   public.invitar_persona(uuid, uuid, text, text, text, integer, text, date),
   public.vincular_cuenta(),
   public.anonimizar_persona(uuid),
@@ -5681,7 +5682,6 @@ grant execute on function
   public.simular_solicitud(uuid),
   public.fraccionar_turno(uuid, jsonb, boolean, text),
   public.modificar_turno(uuid, uuid, timestamptz, timestamptz, boolean, text),
-  public.anular_turno(uuid),
   public.apuntarse(uuid),
   public.borrarse(uuid),
   public.asignar_oferta(uuid, uuid, boolean, text),
@@ -5711,11 +5711,15 @@ to authenticated;
 grant execute on function public.calendario_ics(text) to anon, authenticated;
 
 -- lo que corre en segundo plano (pg_cron corre como postgres) o desde el servidor
--- de la app con la clave de servicio: los festivos del calendario público no los
--- escribe nadie desde el navegador.
+-- con la clave de servicio: los festivos del calendario público y las
+-- organizaciones nuevas no los crea nadie desde el navegador.
 grant execute on function public.marcar_realizados(), public.caducar_solicitudes(), public.tareas_periodicas(),
-  public.proponer_festivos(uuid, integer, jsonb, text)
+  public.proponer_festivos(uuid, integer, jsonb, text),
+  public.crear_entidad(text, text, text, text, text, text, text)
 to service_role;
+
+-- lo que llama Supabase Auth antes de crear una cuenta (hook «Before User Created»)
+grant execute on function public.hook_antes_de_crear_usuario(jsonb) to supabase_auth_admin;
 
 -- funciones nuevas que se creen más adelante: cerradas hasta que se abran a mano
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
@@ -5743,19 +5747,11 @@ insert into public.reglas_catalogo (clave, nombre, ayuda, formato) values
 
 
 -- 18. Tareas programadas ---------------------------------------------------
--- Cada 15 minutos, con Supabase Cron: migracion/12_tareas_periodicas.sql (en el
--- Postgres local de pruebas no hay pg_cron; ahí se llama a mano).
+-- Cada 15 minutos, con Supabase Cron: db/migraciones/20261207010734_tareas_periodicas.sql
+-- (en el Postgres local de pruebas no hay pg_cron; ahí se llama a mano).
 -- create extension if not exists pg_cron with schema pg_catalog;
 -- select cron.schedule('tareas-turnos', '*/15 * * * *', $$select public.tareas_periodicas()$$);
 --
--- Festivos del año siguiente, cada 1 de octubre: pg_net llama a la ruta del
--- servidor que los calcula con date-holidays y los entrega a proponer_festivos.
--- El secreto va en Supabase Vault, nunca escrito aquí.
--- create extension if not exists pg_net with schema extensions;
--- select cron.schedule('festivos-del-anio', '17 6 1 10 *', $$
---   select net.http_post(
---     url := (select decrypted_secret from vault.decrypted_secrets where name = 'url_festivos'),
---     headers := jsonb_build_object('Authorization', 'Bearer ' ||
---       (select decrypted_secret from vault.decrypted_secrets where name = 'secreto_festivos')),
---     body := jsonb_build_object('anio', extract(year from now())::integer + 1))
--- $$);
+-- Los festivos del calendario público no tienen tarea ni ruta todavía: los de un
+-- país, una región y un año salen de scripts/festivos.mts (modo json) y se
+-- guardan con proponer_festivos desde SQL o con la clave de servicio.

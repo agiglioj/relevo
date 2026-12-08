@@ -4,8 +4,8 @@
 import Link from 'next/link';
 import { ChevronRight, Clock, NotebookPen } from 'lucide-react';
 import { cx } from '@/lib/cx';
+import { MESES } from '@/lib/fechas';
 import { horas, horasCortas } from '@/lib/formato';
-import { MESES } from '@/lib/planilla';
 import { Avatar } from './Badge';
 import { EmptyState } from './Banner';
 import s from './Equipo.module.css';

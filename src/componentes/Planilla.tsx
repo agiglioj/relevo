@@ -11,7 +11,8 @@ import { Banner } from './Banner';
 import { Button } from './Button';
 import { EtiquetaTurno } from './EtiquetaTurno';
 import { cx } from '@/lib/cx';
-import { MESES, rangoCorto, textoTramos, type DiaCalendario, type EstadoMes, type LineaCalendario, type MesCalendario, type TipoCalendario } from '@/lib/planilla';
+import { MESES } from '@/lib/fechas';
+import { rangoCorto, textoTramos, type DiaCalendario, type EstadoMes, type LineaCalendario, type MesCalendario, type TipoCalendario } from '@/lib/planilla';
 import s from './Planilla.module.css';
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];

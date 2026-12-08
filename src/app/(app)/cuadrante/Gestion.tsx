@@ -12,7 +12,8 @@ import { Button } from '@/componentes/Button';
 import { Dialog } from '@/componentes/Dialog';
 import { TextArea } from '@/componentes/Field';
 import { ValidarMes } from '@/componentes/Planilla';
-import { MESES, type EstadoMes } from '@/lib/planilla';
+import { MESES } from '@/lib/fechas';
+import { type EstadoMes } from '@/lib/planilla';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import s from '../app.module.css';
 

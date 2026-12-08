@@ -4,8 +4,9 @@
 // del mes, si es ese día o el anterior, con qué prioridad y desde cuándo.
 
 import { useState, type FormEvent } from 'react';
+import { DIAS_LARGOS } from '@/lib/fechas';
 import { useFocoEnError } from '@/lib/foco';
-import { cuandoFijo, DIAS_SEMANA, franjasDe, type FijoVista } from '@/lib/fijos';
+import { cuandoFijo, franjasDe, type FijoVista } from '@/lib/fijos';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Checkbox } from './Controls';
@@ -142,7 +143,7 @@ export function FormFijo({
         </SelectField>
       ) : null}
       <SelectField label="Día de la semana" value={dia} onChange={(e) => setDia(e.target.value)}>
-        {DIAS_SEMANA.map((d, i) => (
+        {DIAS_LARGOS.map((d, i) => (
           <option key={d} value={i + 1}>
             {d.charAt(0).toLocaleUpperCase('es-ES') + d.slice(1)}
           </option>

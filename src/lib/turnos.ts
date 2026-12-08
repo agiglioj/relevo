@@ -19,7 +19,6 @@ export const NOMBRE_COLOR: Record<ColorTurno, string> = {
 export type EstadoTurno = 'borrador' | 'publicado' | 'realizado' | 'fraccionado' | 'anulado';
 export type TipoSolicitud = 'permuta' | 'traspaso' | 'fraccionamiento' | 'horas';
 export type EstadoSolicitud = 'pendiente_colega' | 'pendiente_jefe' | 'aprobada' | 'rechazada' | 'cancelada' | 'caducada';
-export type EstadoOferta = 'abierta' | 'asignada' | 'cerrada' | 'anulada';
 export type TipoAusencia = 'vacaciones' | 'permiso' | 'curso_congreso' | 'otro' | 'no_disponible';
 
 export const NOMBRE_SOLICITUD: Record<TipoSolicitud, string> = {

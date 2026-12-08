@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { CalendarPlus, Check, ChevronRight } from 'lucide-react';
-import { diasDesdePascua, domingoDePascua, sumarDias } from '@/lib/fechas';
+import { diasDesdePascua, domingoDePascua, MESES, sumarDias } from '@/lib/fechas';
 import { useFocoEnError } from '@/lib/foco';
 import { Badge } from './Badge';
 import { Banner } from './Banner';
@@ -55,8 +55,6 @@ export interface FestivoGuardado {
 
 /** Devuelve un mensaje si no se pudo; la hoja sigue abierta y lo muestra. */
 type Accion<T> = (v: T) => Promise<string | undefined | void> | string | undefined | void;
-
-const MESES_FESTIVO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Los días de Semana Santa que son festivo en algún sitio de España: con ellos, se propone repetir con la Pascua. */
 const PASCUALES = [-3, -2, 1, 50, 60];
@@ -381,7 +379,7 @@ export function FormFestivo({
           <p className={s.nota}>
             {conPascua
               ? `Cae cada año ${textoPascua(dias)}, aunque cambie la fecha.`
-              : `Cae cada año el ${Number(diaVisto.slice(8))} de ${MESES_FESTIVO[Number(diaVisto.slice(5, 7)) - 1]}, sea el día de la semana que sea.`}
+              : `Cae cada año el ${Number(diaVisto.slice(8))} de ${MESES[Number(diaVisto.slice(5, 7)) - 1]}, sea el día de la semana que sea.`}
           </p>
         </div>
       ) : null}

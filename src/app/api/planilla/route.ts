@@ -1,15 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { contexto, datosDelMes, mesActual } from '@/lib/datos';
-import { fechaConAnio, hoy, leerMes, mesSiguiente } from '@/lib/fechas';
-import { MESES } from '@/lib/planilla';
+import { conUnidad, contexto, datosDelMes, mesActual } from '@/lib/datos';
+import { fechaConAnio, hoy, leerMes, MESES, mesSiguiente } from '@/lib/fechas';
 import { escribirCalendario } from '@/lib/planillaExcel';
 
 // GET /api/planilla?mes=AAAA-MM[&hasta=AAAA-MM]: el calendario de uno a cuatro meses en Excel, una
 // hoja por mes, con el mismo aspecto que la vista para imprimir. Lee con la sesión de quien pide:
 // el equipo saca lo publicado y quien gestiona, también los borradores.
 export async function GET(request: NextRequest) {
-  const ctx = await contexto();
-  if (!ctx?.unidad) return NextResponse.json({ error: 'Hace falta iniciar sesión.' }, { status: 401 });
+  const ctx = conUnidad(await contexto());
+  if (!ctx) return NextResponse.json({ error: 'Hace falta iniciar sesión.' }, { status: 401 });
   const u = ctx.unidad;
   const desde = leerMes(request.nextUrl.searchParams.get('mes')) ?? mesActual(u.zona);
   const hasta = leerMes(request.nextUrl.searchParams.get('hasta')) ?? desde;

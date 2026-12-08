@@ -2,14 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
-import { contexto, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, textoUnidad } from '@/lib/datos';
 import s from '../app.module.css';
 
 export const metadata: Metadata = { title: 'Más · Relevo' };
 
 export default async function Mas() {
-  const ctx = (await contexto())!;
-  const p = ctx.persona!;
+  const ctx = await exigirUnidad();
+  const p = ctx.persona;
   return (
     <>
       <AppBar title="Más" subtitle={textoUnidad(ctx.unidad)} />

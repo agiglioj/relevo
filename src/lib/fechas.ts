@@ -1,8 +1,6 @@
 // Fechas y horas en la zona de la unidad. La base guarda los instantes en UTC; la app los enseña
 // en la hora local de la unidad (Europe/Madrid en el piloto), con los cambios de hora incluidos.
 
-import { MESES } from './planilla';
-
 export const ZONA_POR_DEFECTO = 'Europe/Madrid';
 
 const formatos = new Map<string, Intl.DateTimeFormat>();
@@ -99,7 +97,8 @@ export function diaSemana(fecha: string): number {
   return ((new Date(`${fecha}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
 }
 
-const DIAS_LARGOS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const DIAS_LARGOS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const DIAS_CORTOS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 

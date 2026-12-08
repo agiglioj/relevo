@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppBar } from '@/componentes/AppBar';
 import { ListaApuntes, TablaHorasAnio } from '@/componentes/Equipo';
-import { contexto, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, textoUnidad } from '@/lib/datos';
 import { fichaHoras } from '@/lib/equipo';
 import { fechaConAnio, hoy } from '@/lib/fechas';
 import { horas } from '@/lib/formato';
@@ -18,9 +18,9 @@ export const metadata: Metadata = { title: 'Ficha de horas · Relevo' };
 
 // La ficha de una persona (S16, S20): su jornada, su año mes a mes y los apuntes del jefe.
 export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ anio?: string }> }) {
-  const ctx = (await contexto())!;
+  const ctx = await exigirUnidad();
   if (!ctx.gestiona) redirect('/mi-horario');
-  const u = ctx.unidad!;
+  const u = ctx.unidad;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const pedido = Number((await searchParams).anio);
@@ -67,8 +67,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
         <AccionesFicha
           persona={{ id, nombre }}
-          entidad={ctx.persona!.entidadId}
-          autor={ctx.persona!.id}
+          entidad={ctx.persona.entidadId}
+          autor={ctx.persona.id}
           nodo={u.nodoId}
           estamento={u.estamentoId}
           hoy={hoy(u.zona)}

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { AppBar } from '@/componentes/AppBar';
-import { contexto, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
 import { fechaCorta, hoy, local, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
@@ -12,9 +12,9 @@ export const metadata: Metadata = { title: 'Pedir un cambio · Relevo' };
 // Pedir un cambio (S03): permutar un turno publicado con un compañero, cederlo entero o ceder un
 // tramo. El compañero acepta y después lo aprueba el jefe; el cuadrante cambia solo.
 export default async function Nueva({ searchParams }: { searchParams: Promise<{ turno?: string; tipo?: string }> }) {
-  const ctx = (await contexto())!;
-  const u = ctx.unidad!;
-  const yo = ctx.persona!.id;
+  const ctx = await exigirUnidad();
+  const u = ctx.unidad;
+  const yo = ctx.persona.id;
   const sb = await clienteServidor();
   const desde = hoy(u.zona);
   const [filas, tipos, personas, { data: contratos }] = await Promise.all([
