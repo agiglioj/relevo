@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { AppBar } from '@/componentes/AppBar';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { exigirUnidad } from '@/lib/datos';
 import { cuandoFue } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { Suscripcion } from './Suscripcion';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Calendario · Relevo' };
 
@@ -21,7 +21,7 @@ export default async function Calendario() {
   }));
   return (
     <>
-      <AppBar title="Calendario" subtitle={textoUnidad(ctx.unidad)} />
+      <Barra title="Calendario" />
       <main className={s.contenido}>
         <p className={s.texto}>Tus turnos publicados, en el calendario de tu móvil o de tu ordenador. Se actualizan solos cuando cambian.</p>
         <Suscripcion activos={activos} />

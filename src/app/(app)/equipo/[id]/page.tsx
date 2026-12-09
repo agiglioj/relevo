@@ -2,9 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { ListaApuntes, TablaHorasAnio } from '@/componentes/Equipo';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { exigirUnidad } from '@/lib/datos';
 import { fichaHoras } from '@/lib/equipo';
 import { fechaConAnio, hoy } from '@/lib/fechas';
 import { horas } from '@/lib/formato';
@@ -13,6 +12,7 @@ import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { AccionesFicha } from './AccionesFicha';
 import s from '../../app.module.css';
+import { Barra } from '../../Barra';
 
 export const metadata: Metadata = { title: 'Ficha de horas · Relevo' };
 
@@ -32,7 +32,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const k = ficha.contrato;
   return (
     <>
-      <AppBar title={nombre} subtitle={textoUnidad(u)} />
+      <Barra title={nombre} />
       <main className={s.contenido}>
         <p>
           <Link className={s.botonEnlace} href="/equipo">

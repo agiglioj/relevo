@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeftRight } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { Badge } from '@/componentes/Badge';
 import { EmptyState } from '@/componentes/Banner';
 import { SaldoHoras } from '@/componentes/SaldoHoras';
 import { TarjetaTurno } from '@/componentes/TarjetaTurno';
 import { COLUMNAS_TIPO_EXTERNO, etiquetaEvento, textoImporte, tipoExternoDeFila, trozosPorDia, type FilaTipoExterno } from '@/lib/agenda';
-import { datosDelMes, exigirUnidad, festivosDeLaUnidad, horasDe, leerTurnos, mesActual, textoUnidad } from '@/lib/datos';
+import { datosDelMes, exigirUnidad, festivosDeLaUnidad, horasDe, leerTurnos, mesActual } from '@/lib/datos';
 import { claveMes, fechaLarga, fechaLargaMayuscula, hoy, leerMes, local, MESES, mesSiguiente, rejillaDelMes, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { textoMovimiento } from '@/lib/horas';
@@ -15,6 +14,7 @@ import { duracion, turnosLogicos } from '@/lib/vista';
 import { AgendaPersonal } from './AgendaPersonal';
 import { MiMes, type DiaMio } from './MiMes';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Mi horario · Relevo' };
 
@@ -157,7 +157,7 @@ export default async function MiHorario({ searchParams }: { searchParams: Promis
   const estadoMes = datos.estado.tipo === 'validado' ? 'Validado' : datos.estado.tipo === 'tentativo' ? 'Tentativo' : null;
   return (
     <>
-      <AppBar title="Mi horario" subtitle={textoUnidad(u)} />
+      <Barra title="Mi horario" />
       <main className={s.contenido}>
         <MiMes
           titulo={`${MESES[mes - 1].charAt(0).toLocaleUpperCase('es-ES')}${MESES[mes - 1].slice(1)} de ${anio}`}

@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
-import { AppBar } from '@/componentes/AppBar';
 import type { ReglaVista } from '@/componentes/Reglas';
-import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos } from '@/lib/datos';
 import { fechaConAnio, hoy } from '@/lib/fechas';
 import { COLUMNAS_REGLA, textoDoble, type FilaDoble, type FilaRegla } from '@/lib/reglas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { EditorReglas } from './EditorReglas';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Reglas · Relevo' };
 
@@ -103,7 +103,7 @@ export default async function Reglas() {
 
   return (
     <>
-      <AppBar title="Reglas" subtitle={textoUnidad(u)} />
+      <Barra title="Reglas" />
       <main className={s.contenido}>
         <p className={s.suave}>
           Las reglas se revisan al publicar el cuadrante y en cada cambio. Una que bloquea no deja hacerlo; una que pide motivo deja hacerlo con un motivo, que queda registrado.

@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import type { FestivoVista } from '@/componentes/Festivos';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { exigirUnidad } from '@/lib/datos';
 import { diaSemana, fechaLarga, festivoEnAnio, hoy } from '@/lib/fechas';
 import { FUENTE_FESTIVOS, nombreRegion } from '@/lib/festivos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { EditorFestivos } from './EditorFestivos';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Festivos · Relevo' };
 
@@ -78,7 +78,7 @@ export default async function Festivos({ searchParams }: { searchParams: Promise
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
   return (
     <>
-      <AppBar title="Festivos" subtitle={textoUnidad(u)} />
+      <Barra title="Festivos" />
       <main className={s.contenido}>
         <nav className={s.navMes} aria-label="Año">
           <Link className={s.botonEnlace} href={`/festivos?anio=${anio - 1}`} aria-label="Año anterior">

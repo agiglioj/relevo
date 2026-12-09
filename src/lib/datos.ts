@@ -3,9 +3,11 @@
 // borradores).
 
 import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Base } from '@/lib/supabase/base';
 import { DOCUMENTO_PRIVACIDAD } from './consentimiento';
+import { COOKIE_PERFIL, valorPerfil } from './perfil';
 import { clienteServidor } from './supabase/servidor';
 import { claveMes, fechaConAnio, festivoEnAnio, hoy, local, primerDia, rejillaDelMes, sumarDias, ultimoDia, ZONA_POR_DEFECTO } from './fechas';
 import {
@@ -42,41 +44,94 @@ export interface Unidad {
   estamento: string;
 }
 
+/** Un perfil con que se puede trabajar, mirando una unidad. Sale de mis_perfiles en la base. */
+export interface Perfil {
+  /** Lo que se guarda en la cookie: clave, nodo y estamento. */
+  valor: string;
+  /** Lo que la base entiende en la cabecera x-relevo-perfil. */
+  clave: string;
+  tipo: 'administracion' | 'trabajo' | 'cargo';
+  /** «Administración», el cargo más alto en ese lugar o el escalón de quien hace los turnos. */
+  escalon: string;
+  entidadId: string;
+  personaId: string;
+  unidad: Unidad;
+}
+
 export interface Contexto {
   usuarioId: string;
   correo: string | null;
+  /** Todos los perfiles de quien mira, para el selector. */
+  perfiles: Perfil[];
+  /** El elegido en este dispositivo, o el único que tiene. */
+  perfil: Perfil | null;
+  /** Tiene ficha en algún centro, aunque no tenga perfiles. */
+  ficha: boolean;
   persona: { id: string; nombre: string; apellidos: string; entidadId: string } | null;
   unidad: Unidad | null;
   gestiona: boolean;
   /** Puede cambiar la configuración de la unidad: contratos, reglas, festivos, secuencias. */
   configura: boolean;
   valida: boolean;
+  /** Trabaja como administración de Relevo. */
   administra: boolean;
   consentido: boolean;
 }
 
-async function buscarPersona(sb: Base, usuarioId: string) {
-  const { data } = await sb.from('personas').select('id,nombre,apellidos,entidad_id').eq('usuario_id', usuarioId).eq('activo', true).limit(1);
-  const p = data?.[0];
-  return p ? { id: p.id as string, nombre: p.nombre as string, apellidos: p.apellidos as string, entidadId: p.entidad_id as string } : null;
+const TIPOS_PERFIL = new Set(['administracion', 'trabajo', 'cargo']);
+
+async function leerPerfiles(sb: Base): Promise<Perfil[]> {
+  const { data } = await sb.rpc('mis_perfiles');
+  return (data ?? [])
+    .filter((f) => TIPOS_PERFIL.has(f.tipo))
+    .map((f) => ({
+      valor: valorPerfil({ clave: f.clave, nodoId: f.nodo_id, estamentoId: f.estamento_id }),
+      clave: f.clave,
+      tipo: f.tipo as Perfil['tipo'],
+      escalon: f.escalon,
+      entidadId: f.entidad_id,
+      personaId: f.persona_id,
+      unidad: {
+        nodoId: f.nodo_id,
+        nombre: f.unidad,
+        centro: f.centro ?? null,
+        zona: f.zona ?? ZONA_POR_DEFECTO,
+        estamentoId: f.estamento_id,
+        estamento: f.estamento,
+      },
+    }));
 }
 
-/** Quién mira y dónde trabaja. La primera vez que entra, une su cuenta con su ficha por el correo. */
+async function tieneFicha(sb: Base, usuarioId: string): Promise<boolean> {
+  const { data } = await sb.from('personas').select('id').eq('usuario_id', usuarioId).eq('activo', true).limit(1);
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Quién mira, con qué perfil y en qué unidad. La primera vez que entra, une su cuenta con sus
+ * fichas por el correo. El perfil sale de la cookie de este dispositivo; si no hay cookie y tiene
+ * uno solo, ese. Una cookie que ya no vale no se cambia por otro perfil: hay que volver a elegir.
+ */
 export const contexto = cache(async (): Promise<Contexto | null> => {
   const sb = await clienteServidor();
   const { data } = await sb.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) return null;
   const usuarioId = claims.sub;
-  let persona = await buscarPersona(sb, usuarioId);
-  if (!persona) {
+  let perfiles = await leerPerfiles(sb);
+  if (!perfiles.length) {
     await sb.rpc('vincular_cuenta');
-    persona = await buscarPersona(sb, usuarioId);
+    perfiles = await leerPerfiles(sb);
   }
+  const pedido = (await cookies()).get(COOKIE_PERFIL)?.value;
+  const perfil = perfiles.find((p) => p.valor === pedido) ?? (!pedido && perfiles.length === 1 ? perfiles[0] : null);
   const base: Contexto = {
     usuarioId,
     correo: (claims.email as string | undefined) ?? null,
-    persona,
+    perfiles,
+    perfil,
+    ficha: perfiles.length > 0,
+    persona: null,
     unidad: null,
     gestiona: false,
     configura: false,
@@ -84,40 +139,24 @@ export const contexto = cache(async (): Promise<Contexto | null> => {
     administra: false,
     consentido: false,
   };
+  if (!perfiles.length) base.ficha = await tieneFicha(sb, usuarioId);
+  if (!perfil) return base;
+
+  const [{ data: persona }, { data: consentimientos }] = await Promise.all([
+    sb.from('personas').select('id,nombre,apellidos,entidad_id').eq('id', perfil.personaId).single(),
+    sb.from('consentimientos').select('id').eq('persona_id', perfil.personaId).eq('documento', DOCUMENTO_PRIVACIDAD).is('retirado_en', null).limit(1),
+  ]);
   if (!persona) return base;
-
-  const hoyMadrid = hoy();
-  const [{ data: contratos }, { data: consentimientos }, { data: cargos }] = await Promise.all([
-    sb.from('contratos').select('nodo_id,estamento_id,vigente_desde,vigente_hasta').eq('persona_id', persona.id).order('vigente_desde', { ascending: false }),
-    sb.from('consentimientos').select('id').eq('persona_id', persona.id).eq('documento', DOCUMENTO_PRIVACIDAD).is('retirado_en', null).limit(1),
-    sb.from('cargos').select('rol,nodo_id,estamento_id').eq('persona_id', persona.id),
-  ]);
+  base.persona = { id: persona.id, nombre: persona.nombre, apellidos: persona.apellidos, entidadId: persona.entidad_id };
+  base.unidad = perfil.unidad;
   base.consentido = (consentimientos ?? []).length > 0;
-  base.administra = (cargos ?? []).some((c) => c.rol === 'administrador');
-  const vigente =
-    (contratos ?? []).find((k) => k.vigente_desde <= hoyMadrid && (!k.vigente_hasta || k.vigente_hasta >= hoyMadrid)) ??
-    (contratos ?? []).find((k) => !k.vigente_hasta || k.vigente_hasta >= hoyMadrid) ??
-    null;
-  if (!vigente) return base;
-
-  const [{ data: nodo }, { data: estamento }] = await Promise.all([
-    sb.from('nodos').select('id,nombre,zona_horaria,padre_id').eq('id', vigente.nodo_id).single(),
-    sb.from('estamentos').select('id,nombre').eq('id', vigente.estamento_id).single(),
-  ]);
-  if (!nodo || !estamento) return base;
-  const { data: padre } = nodo.padre_id ? await sb.from('nodos').select('nombre').eq('id', nodo.padre_id).single() : { data: null };
-  base.unidad = {
-    nodoId: nodo.id,
-    nombre: nodo.nombre,
-    centro: padre?.nombre ?? null,
-    zona: nodo.zona_horaria ?? ZONA_POR_DEFECTO,
-    estamentoId: estamento.id,
-    estamento: estamento.nombre,
-  };
+  base.administra = perfil.tipo === 'administracion';
+  // Con la cabecera del perfil, la base contesta como si solo tuviera ese perfil.
+  const u = perfil.unidad;
   const [g, v, c] = await Promise.all([
-    sb.rpc('puede', { p_capacidad: 'gestionar', p_nodo: nodo.id, p_estamento: estamento.id }),
-    sb.rpc('puede', { p_capacidad: 'validar', p_nodo: nodo.id, p_estamento: estamento.id }),
-    sb.rpc('puede', { p_capacidad: 'configurar', p_nodo: nodo.id, p_estamento: estamento.id }),
+    sb.rpc('puede', { p_capacidad: 'gestionar', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
+    sb.rpc('puede', { p_capacidad: 'validar', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
+    sb.rpc('puede', { p_capacidad: 'configurar', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
   ]);
   base.gestiona = g.data === true;
   base.valida = v.data === true;
@@ -127,23 +166,26 @@ export const contexto = cache(async (): Promise<Contexto | null> => {
 
 /** Quien mira con su ficha y su unidad: lo que necesitan las páginas de la app. */
 export interface ContextoConUnidad extends Contexto {
+  perfil: Perfil;
   persona: NonNullable<Contexto['persona']>;
   unidad: Unidad;
 }
 
-/** El contexto con ficha y unidad, o null si le falta alguna de las dos. */
+/** El contexto con perfil, ficha y unidad, o null si le falta alguno. */
 export function conUnidad(ctx: Contexto | null): ContextoConUnidad | null {
-  return ctx?.persona && ctx.unidad ? { ...ctx, persona: ctx.persona, unidad: ctx.unidad } : null;
+  return ctx?.perfil && ctx.persona && ctx.unidad ? { ...ctx, perfil: ctx.perfil, persona: ctx.persona, unidad: ctx.unidad } : null;
 }
 
 /**
  * Al principio de cada página de la app. El layout comprueba lo mismo, pero un layout no impide
- * que la página se ejecute: cada página se protege sola. Sin sesión va a /entrar; sin ficha o sin
- * contrato vigente, a /sin-unidad; sin haber aceptado la privacidad, a /bienvenida.
+ * que la página se ejecute: cada página se protege sola. Sin sesión va a /entrar; con varios
+ * perfiles y ninguno elegido en este dispositivo, a /perfil; sin ficha o sin perfiles, a
+ * /sin-unidad; sin haber aceptado la privacidad, a /bienvenida.
  */
 export const exigirUnidad = cache(async (): Promise<ContextoConUnidad> => {
   const ctx = await contexto();
   if (!ctx) redirect('/entrar');
+  if (!ctx.perfil) redirect(ctx.perfiles.length ? '/perfil' : '/sin-unidad');
   const listo = conUnidad(ctx);
   if (!listo) redirect('/sin-unidad');
   if (!listo.consentido) redirect('/bienvenida');

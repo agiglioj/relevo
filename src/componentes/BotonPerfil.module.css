@@ -1,0 +1,10 @@
+.perfil {
+  max-width: 11rem;
+  min-width: 0;
+}
+
+@media (max-width: 22rem) {
+  .perfil {
+    max-width: 8.5rem;
+  }
+}

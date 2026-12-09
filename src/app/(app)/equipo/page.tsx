@@ -2,14 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { ListaEquipo } from '@/componentes/Equipo';
-import { exigirUnidad, mesActual, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, mesActual } from '@/lib/datos';
 import { leerEquipo } from '@/lib/equipo';
 import { claveMes, leerMes, MESES, mesSiguiente } from '@/lib/fechas';
 import { horas } from '@/lib/formato';
 import { NOMBRE_PERIODO } from '@/lib/horas';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Equipo y horas · Relevo' };
 
@@ -25,7 +25,7 @@ export default async function Equipo({ searchParams }: { searchParams: Promise<{
   const nombreMes = MESES[mes - 1];
   return (
     <>
-      <AppBar title="Equipo y horas" subtitle={textoUnidad(u)} />
+      <Barra title="Equipo y horas" />
       <main className={s.contenido}>
         <nav className={s.navMes} aria-label="Mes">
           <Link className={s.botonEnlace} href={`/equipo?mes=${claveMes(antes.anio, antes.mes)}`} aria-label="Mes anterior">

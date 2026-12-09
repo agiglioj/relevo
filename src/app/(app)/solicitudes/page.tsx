@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeftRight } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
-import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos } from '@/lib/datos';
 import { cuandoFue, cuandoSera, fechaCorta, local } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { NOMBRE_SOLICITUD, type EstadoSolicitud, type TipoSolicitud } from '@/lib/turnos';
@@ -11,6 +10,7 @@ import { COLUMNAS_TURNO, nombreCompleto, type FilaTurno } from '@/lib/vista';
 import type { TurnoRef } from '@/componentes/Solicitudes';
 import { Bandeja, type SolicitudVista } from './Bandeja';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Cambios · Relevo' };
 
@@ -114,7 +114,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <AppBar title="Cambios" subtitle={textoUnidad(u)} />
+      <Barra title="Cambios" />
       <main className={s.contenido}>
         <div className={s.acciones}>
           <Link className={`${s.botonEnlace} ${s.botonEnlacePrimario}`} href="/solicitudes/nueva">

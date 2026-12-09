@@ -17,6 +17,22 @@ export type Database = {
   }
   public: {
     Tables: {
+      administradores: {
+        Row: {
+          correo: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          correo: string
+          created_at?: string
+        }
+        Update: {
+          correo?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       ajustes: {
         Row: {
           clasificar_por: string
@@ -285,32 +301,32 @@ export type Database = {
         Row: {
           created_at: string
           entidad_id: string
+          escalon_id: string
           estamento_id: string | null
           id: string
           nodo_id: string
           persona_id: string
-          rol: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           entidad_id: string
+          escalon_id: string
           estamento_id?: string | null
           id?: string
           nodo_id: string
           persona_id: string
-          rol: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           entidad_id?: string
+          escalon_id?: string
           estamento_id?: string | null
           id?: string
           nodo_id?: string
           persona_id?: string
-          rol?: string
           updated_at?: string
         }
         Relationships: [
@@ -320,6 +336,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "entidades"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cargos_escalon_fkey"
+            columns: ["escalon_id", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "escalones"
+            referencedColumns: ["id", "entidad_id"]
           },
           {
             foreignKeyName: "cargos_estamento_id_entidad_id_fkey"
@@ -792,6 +815,58 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      escalones: {
+        Row: {
+          altura: number
+          base: boolean
+          capacidades: string[]
+          created_at: string
+          entidad_id: string
+          id: string
+          nombre: string
+          reporta_a: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          altura: number
+          base?: boolean
+          capacidades?: string[]
+          created_at?: string
+          entidad_id: string
+          id?: string
+          nombre: string
+          reporta_a?: string | null
+          updated_at?: string
+        }
+        Update: {
+          altura?: number
+          base?: boolean
+          capacidades?: string[]
+          created_at?: string
+          entidad_id?: string
+          id?: string
+          nombre?: string
+          reporta_a?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalones_entidad_id_fkey"
+            columns: ["entidad_id"]
+            isOneToOne: false
+            referencedRelation: "entidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "escalones_reporta_a_entidad_id_fkey"
+            columns: ["reporta_a", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "escalones"
+            referencedColumns: ["id", "entidad_id"]
+          },
+        ]
       }
       estamentos: {
         Row: {
@@ -2526,6 +2601,7 @@ export type Database = {
       }
     }
     Functions: {
+      _admin_activo: { Args: Record<PropertyKey, never>; Returns: boolean }
       _aplicar_ausencia: { Args: { p_ausencia: string }; Returns: string[] }
       _aplicar_cobertura: {
         Args: { p_cambiados: string[]; p_forzar: boolean; p_motivo: string }
@@ -2551,6 +2627,7 @@ export type Database = {
         Returns: undefined
       }
       _cambios_solicitud: { Args: { p_solicitud: string }; Returns: string[] }
+      _cargos_activos: { Args: Record<PropertyKey, never>; Returns: string[] }
       _cerrar_original: { Args: { p_original: string }; Returns: undefined }
       _clase_dia: { Args: { p_fecha: string; p_nodo: string }; Returns: string }
       _cobertura_clase: {
@@ -2706,6 +2783,7 @@ export type Database = {
       }
       _participantes: { Args: { p_solicitud: string }; Returns: string[] }
       _pasar_al_jefe: { Args: { p_solicitud: string }; Returns: string }
+      _perfil_pedido: { Args: Record<PropertyKey, never>; Returns: string }
       _puede_calendario: { Args: { p_nodo: string }; Returns: boolean }
       _puede_proponer: {
         Args: {
@@ -2890,9 +2968,6 @@ export type Database = {
       }
       crear_entidad: {
         Args: {
-          p_admin_apellidos: string
-          p_admin_correo: string
-          p_admin_nombre: string
           p_nodo_raiz: string
           p_nombre: string
           p_tipo_raiz: string
@@ -3009,6 +3084,23 @@ export type Database = {
         Returns: Json
       }
       mi_persona: { Args: { p_entidad: string }; Returns: string }
+      mis_perfiles: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          altura: number
+          centro: string
+          clave: string
+          entidad_id: string
+          escalon: string
+          estamento: string
+          estamento_id: string
+          nodo_id: string
+          persona_id: string
+          tipo: string
+          unidad: string
+          zona: string
+        }[]
+      }
       mis_personas: { Args: Record<PropertyKey, never>; Returns: string[] }
       modificar_turno: {
         Args: {
@@ -3164,7 +3256,6 @@ export type Database = {
           turno_id: string
         }[]
       }
-      roles_para: { Args: { p_capacidad: string }; Returns: string[] }
       simular_solicitud: { Args: { p_solicitud: string }; Returns: Json }
       sugerir_reemplazos: {
         Args: { p_turno: string }

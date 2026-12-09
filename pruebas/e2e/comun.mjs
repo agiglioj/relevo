@@ -30,7 +30,8 @@ export async function persona(movil = false) {
   return { ctx, page, errores };
 }
 
-export async function entrar(page, correo) {
+/** Entra con el código del correo. Con varios perfiles, perfil dice con cuál (el texto con que empieza su botón). */
+export async function entrar(page, correo, perfil) {
   const archivo = `${CODIGOS}/${correo}`;
   fs.rmSync(archivo, { force: true });
   await page.goto(`${BASE}/entrar`);
@@ -46,10 +47,20 @@ export async function entrar(page, correo) {
   await page.getByLabel('Código').fill(codigo);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/entrar'), { timeout: 15000 });
+  if (new URL(page.url()).pathname === '/perfil') {
+    if (!perfil) throw new Error(`${correo} tiene varios perfiles: falta decir con cuál entra`);
+    await elegirPerfil(page, perfil);
+  }
   if (new URL(page.url()).pathname === '/bienvenida') {
     await page.getByRole('button', { name: 'Entendido, entrar' }).click();
     await page.waitForURL((u) => u.pathname === '/mi-horario', { timeout: 15000 });
   }
+}
+
+/** En /perfil, elige el perfil cuyo botón empieza por ese texto y espera a salir de ahí. */
+export async function elegirPerfil(page, perfil) {
+  await page.getByRole('button', { name: new RegExp(`^${perfil}`) }).first().click();
+  await page.waitForURL((u) => u.pathname !== '/perfil', { timeout: 15000 });
 }
 
 export async function captura(page, nombre, completa = true) {

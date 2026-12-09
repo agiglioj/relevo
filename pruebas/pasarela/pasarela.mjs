@@ -53,7 +53,7 @@ function cors(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS, HEAD');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'authorization, apikey, content-type, prefer, accept, accept-profile, content-profile, x-client-info, x-supabase-api-version, range',
+    'authorization, apikey, content-type, prefer, accept, accept-profile, content-profile, x-client-info, x-supabase-api-version, range, x-relevo-perfil',
   );
   res.setHeader('Access-Control-Expose-Headers', 'content-range, x-total-count');
 }
@@ -216,14 +216,21 @@ function id(n) {
 }
 function quienPide(req) {
   const claims = verificar(String(req.headers.authorization ?? '').replace(/^Bearer /i, ''));
-  if (claims?.role === 'authenticated' && claims.sub) return { rol: 'authenticated', claims };
-  return { rol: 'anon', claims: { role: 'anon' } };
+  // Como PostgREST, las cabeceras de la petición llegan a la base en request.headers (en minúsculas).
+  const cabeceras = {};
+  if (req.headers['x-relevo-perfil']) cabeceras['x-relevo-perfil'] = String(req.headers['x-relevo-perfil']);
+  if (claims?.role === 'authenticated' && claims.sub) return { rol: 'authenticated', claims, cabeceras };
+  return { rol: 'anon', claims: { role: 'anon' }, cabeceras };
 }
 async function enTransaccion(quien, fn) {
   const c = await pool.connect();
   try {
     await c.query('begin');
-    await c.query("select set_config('role', $1, true), set_config('request.jwt.claims', $2, true)", [quien.rol, JSON.stringify(quien.claims)]);
+    await c.query("select set_config('role', $1, true), set_config('request.jwt.claims', $2, true), set_config('request.headers', $3, true)", [
+      quien.rol,
+      JSON.stringify(quien.claims),
+      JSON.stringify(quien.cabeceras ?? {}),
+    ]);
     const r = await fn(c);
     await c.query('commit');
     return r;

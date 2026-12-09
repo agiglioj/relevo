@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileUp } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { datosDelMes, exigirUnidad, mesActual, textoUnidad } from '@/lib/datos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
@@ -11,6 +10,7 @@ import { claveMes, fechaConAnio, fechaCorta, hoy, leerMes, primerDia, ultimoDia 
 import { NavMes } from '../NavMes';
 import { Gestion, type AvisoCobertura } from './Gestion';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Cuadrante · Relevo' };
 
@@ -85,7 +85,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
   const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
   return (
     <>
-      <AppBar title="Cuadrante" subtitle={textoUnidad(u)} className="no-imprimir" />
+      <Barra title="Cuadrante" className="no-imprimir" />
       <main className={`${s.contenido} ${s.ancho}`}>
         <NavMes
           ruta="/cuadrante"

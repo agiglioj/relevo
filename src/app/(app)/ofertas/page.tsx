@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { Hand } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
-import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos } from '@/lib/datos';
 import { fechaLargaMayuscula, local } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { Oferta, type OfertaVista } from './Oferta';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Turnos libres · Relevo' };
 
@@ -83,7 +83,7 @@ export default async function Ofertas() {
   const asignadas = vistas.filter((v) => !v.abierta);
   return (
     <>
-      <AppBar title="Turnos libres" subtitle={textoUnidad(u)} />
+      <Barra title="Turnos libres" />
       <main className={s.contenido}>
         <p className={s.suave}>
           {ctx.gestiona

@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { Bell } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
 import { EmptyState } from '@/componentes/Banner';
 import type { AvisoVista, TipoAvisoApp } from '@/componentes/Avisos';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { exigirUnidad } from '@/lib/datos';
 import { cuandoFue } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { ListaDeAvisos } from './ListaDeAvisos';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Avisos · Relevo' };
 
@@ -50,7 +50,7 @@ export default async function Avisos() {
   }));
   return (
     <>
-      <AppBar title="Avisos" subtitle={textoUnidad(ctx.unidad)} />
+      <Barra title="Avisos" />
       <main className={s.contenido}>
         {avisos.length ? (
           <ListaDeAvisos avisos={avisos} />

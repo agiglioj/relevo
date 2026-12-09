@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { AppBar } from '@/componentes/AppBar';
-import { exigirUnidad, leerPersonas, leerTipos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos } from '@/lib/datos';
 import { hoy } from '@/lib/fechas';
 import { COLUMNAS_FIJO, fijoDeFila, type FilaFijo } from '@/lib/fijos';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { EditorSecuencias, type CicloVista, type RotacionVista } from './EditorSecuencias';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Secuencias · Relevo' };
 
@@ -54,7 +54,7 @@ export default async function Secuencias() {
   const anio = Number(hoyU.slice(0, 4));
   return (
     <>
-      <AppBar title="Secuencias de guardia" subtitle={textoUnidad(u)} />
+      <Barra title="Secuencias de guardia" />
       <main className={s.contenido}>
         <p className={s.suave}>
           Las rotativas se repiten cada tantos días, como una guardia cada seis; las especiales son las diagonales que no hacen el fin de semana y los días fijos de cada persona, como todos los martes o el primer domingo del mes. Toca una plantilla para añadir otra y abre cualquiera para cambiarla. Con todas se genera el cuadrante en borrador, que solo rellena los huecos de la cobertura: nunca toca lo que ya está puesto ni lo publicado.

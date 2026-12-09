@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { AppBar } from '@/componentes/AppBar';
 import { Banner } from '@/componentes/Banner';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { exigirUnidad } from '@/lib/datos';
 import { Importador } from './Importador';
 import s from '../../app.module.css';
+import { Barra } from '../../Barra';
 
 export const metadata: Metadata = { title: 'Importar planilla · Relevo' };
 
@@ -12,7 +12,7 @@ export default async function Importar() {
   const u = ctx.unidad;
   return (
     <>
-      <AppBar title="Importar planilla" subtitle={textoUnidad(u)} />
+      <Barra title="Importar planilla" />
       <main className={s.contenido}>
         {ctx.gestiona ? (
           <Importador nodo={u.nodoId} estamento={u.estamentoId} unidad={u.nombre} />

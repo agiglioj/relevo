@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { AppBar } from '@/componentes/AppBar';
-import { exigirUnidad, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, leerTurnos } from '@/lib/datos';
 import { fechaCorta, hoy, local, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import { NuevaSolicitud, type MiTurno } from './NuevaSolicitud';
 import s from '../../app.module.css';
+import { Barra } from '../../Barra';
 
 export const metadata: Metadata = { title: 'Pedir un cambio · Relevo' };
 
@@ -50,7 +50,7 @@ export default async function Nueva({ searchParams }: { searchParams: Promise<{ 
   const { turno, tipo: modo } = await searchParams;
   return (
     <>
-      <AppBar title="Pedir un cambio" subtitle={textoUnidad(u)} />
+      <Barra title="Pedir un cambio" />
       <main className={s.contenido}>
         <p className={s.suave}>Tu compañero recibe la propuesta y la acepta o la rechaza. Después la aprueba el jefe, y el cuadrante cambia solo.</p>
         <NuevaSolicitud

@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: 'Bienvenida · Relevo' };
 export default async function Bienvenida() {
   const ctx = await contexto();
   if (!ctx) redirect('/entrar');
+  if (!ctx.perfil) redirect(ctx.perfiles.length ? '/perfil' : '/sin-unidad');
   if (!ctx.persona) redirect('/sin-unidad');
   if (ctx.consentido) redirect('/');
   return (

@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
-import { AppBar } from '@/componentes/AppBar';
 import { ListaAusencias, type AusenciaVista, type EstadoAusencia } from '@/componentes/Ausencias';
 import { COMO_AUSENCIA, type TurnoEnFechas } from '@/lib/ausencias';
-import { exigirUnidad, leerPersonas, leerTipos, leerTurnos, textoUnidad } from '@/lib/datos';
+import { exigirUnidad, leerPersonas, leerTipos, leerTurnos } from '@/lib/datos';
 import { diasDe, fechaCorta, hoy, local, rangoFechas, sumarDias } from '@/lib/fechas';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import type { TipoAusencia } from '@/lib/turnos';
 import { nombreCompleto, type FilaTurno } from '@/lib/vista';
 import { BotonesAusencia, NuevaAusencia } from './AusenciasCliente';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Ausencias · Relevo' };
 
@@ -102,7 +102,7 @@ export default async function Ausencias() {
 
   return (
     <>
-      <AppBar title="Ausencias" subtitle={textoUnidad(u)} />
+      <Barra title="Ausencias" />
       <main className={s.contenido}>
         <p className={s.suave}>
           Una baja, un curso o un congreso entran solos: la baja deja tus turnos por cubrir y avisa a tu jefe; un curso avisa del cruce y el turno sigue a tu nombre. Las vacaciones y los permisos los aprueba tu jefe.

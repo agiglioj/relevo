@@ -58,16 +58,22 @@ select prueba.ver('d1 (lunes)', :'d1');
 -- La abre el servidor con la clave de servicio; con una sesión de la app no se puede.
 select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
 set role authenticated;
-select prueba.error('select public.crear_entidad(''Otra'', ''Europe/Madrid'', ''Otra'', ''centro'', ''Ana'', ''Prueba Uno'', ''ana@prueba.test'')',
+select prueba.error('select public.crear_entidad(''Otra'', ''Europe/Madrid'', ''Otra'', ''centro'')',
   'permission denied', 'con una sesión de la app nadie abre una organización');
+select prueba.error('insert into public.administradores (correo) values (''ana@prueba.test'')',
+  'permission denied', 'ni se hace administradora de Relevo');
 set role service_role;
-select prueba.error('select public.crear_entidad(''Otra'', ''Europe/Madrid'', ''Otra'', ''centro'', ''Ana'', ''Prueba Uno'', '' '')',
-  'Falta el correo', 'sin el correo del administrador no se abre');
-select public.crear_entidad('Clínica de Prueba', 'Europe/Madrid', 'Clínica de Prueba', 'centro', 'Ana', 'Prueba Uno', 'Ana@Prueba.test ') as entidad \gset
+select public.crear_entidad('Clínica de Prueba', 'Europe/Madrid', 'Clínica de Prueba', 'centro') as entidad \gset
+select prueba.ok((select count(*) from public.escalones where entidad_id = :'entidad' and base and nombre = 'Funcionario') = 1,
+  'el centro nace con el escalón de quien hace los turnos');
+select prueba.error('insert into public.administradores (correo) values (''Ana@Prueba.test '')', '23514', 'el correo de la administración va limpio y en minúsculas');
+insert into public.administradores (correo) values ('ana@prueba.test');
+-- Ana tiene ficha en el centro desde antes, sin contrato; su cuenta se une a ella al entrar.
+insert into public.personas (entidad_id, nombre, apellidos) values (:'entidad', 'Ana', 'Prueba Uno') returning id as p_ana0 \gset
+insert into public.correos (entidad_id, persona_id, correo) values (:'entidad', :'p_ana0', 'ana@prueba.test');
 set role authenticated;
 select prueba.ok(public.vincular_cuenta() = 1, 'la administradora entra con su correo y su cuenta se une a su ficha');
-select prueba.ok((select string_agg(c.rol, ',') from public.cargos c join public.personas p on p.id = c.persona_id
-                  where p.usuario_id = :'u_ana' and c.entidad_id = :'entidad') = 'administrador', 'y es la administradora');
+select prueba.ok(public.es_administrador(:'entidad'), 'y administra Relevo');
 select id as raiz from public.nodos where entidad_id = :'entidad' and padre_id is null \gset
 insert into public.nodos (entidad_id, padre_id, nombre, tipo) values (:'entidad', :'raiz', 'UCI', 'unidad') returning id as uci \gset
 insert into public.nodos (entidad_id, padre_id, nombre, tipo, zona_horaria) values (:'entidad', :'raiz', 'UCI Santiago', 'unidad', 'America/Santiago') returning id as scl \gset
@@ -76,21 +82,44 @@ select prueba.ok((select nlevel(ruta) from public.nodos where id = :'uci') = 2, 
 select prueba.ok((select count(*) from public.ajustes) = 1, 'la raíz trae ajustes por defecto');
 insert into public.estamentos (entidad_id, nombre) values (:'entidad', 'Medicina') returning id as med \gset
 insert into public.estamentos (entidad_id, nombre) values (:'entidad', 'Enfermería') returning id as enf \gset
+-- La escalera de este centro: director, jefe de servicio y coordinador de turnos, y quien hace los turnos.
+insert into public.escalones (entidad_id, nombre, altura, capacidades)
+  values (:'entidad', 'Director', 50, '{ver,cobertura}') returning id as esc_director \gset
+insert into public.escalones (entidad_id, nombre, altura, reporta_a, capacidades)
+  values (:'entidad', 'Jefe de servicio', 20, :'esc_director', '{ver,gestionar,configurar,validar,cobertura}') returning id as esc_jefe \gset
+insert into public.escalones (entidad_id, nombre, altura, reporta_a, capacidades)
+  values (:'entidad', 'Coordinador de turnos', 10, :'esc_jefe', '{ver,gestionar}') returning id as esc_coord \gset
+update public.escalones set reporta_a = :'esc_coord' where entidad_id = :'entidad' and base;
+select prueba.ok((select count(*) from public.escalones where entidad_id = :'entidad' and reporta_a is not null) = 3, 'cada escalón dice a quién reporta');
+select prueba.error(format('update public.escalones set altura = 5 where id = %L', :'esc_jefe'), 'más alto',
+  'un escalón no baja por debajo de quien le reporta');
+select prueba.error(format('insert into public.escalones (entidad_id, nombre, altura, reporta_a) values (%L, %L, 60, %L)', :'entidad', 'Gerente', :'esc_director'),
+  'más alto', 'ni reporta a uno más bajo');
+select prueba.error(format('update public.escalones set capacidades = %L where entidad_id = %L and base', '{ver}', :'entidad'),
+  '23514', 'el escalón de quien hace los turnos no da capacidades por sí mismo');
+select prueba.error(format('insert into public.escalones (entidad_id, nombre, altura, capacidades) values (%L, %L, 15, %L)', :'entidad', 'Supervisora', '{ver,mandar}'),
+  '23514', 'las capacidades son las cinco conocidas');
 select public.invitar_persona(:'uci', :'med', 'Jorge', 'Prueba Jefe', 'jorge@prueba.test', 96000, 'ejercicio', current_date - 400) as p_jorge \gset
 select public.invitar_persona(:'uci', :'med', 'Bea', 'Prueba Dos', 'bea@prueba.test', 96000, 'ejercicio', current_date - 400) as p_bea \gset
 select public.invitar_persona(:'uci', :'med', 'Carlos', 'Prueba Tres', 'Carlos@Prueba.test', 96000, 'ejercicio', current_date - 400) as p_carlos \gset
 select public.invitar_persona(:'uci', :'enf', 'Dani', 'Prueba Cuatro', 'dani@prueba.test', 96000, 'ejercicio', current_date - 400) as p_dani \gset
 select public.invitar_persona(:'uci', :'med', 'Ana', 'Prueba Uno', 'ana@prueba.test', 96000, 'ejercicio', current_date - 400) as p_ana \gset
 select prueba.ok(:'p_ana' = (select id from public.personas where usuario_id = :'u_ana'), 'invitar con un correo existente reutiliza a la persona');
-insert into public.cargos (entidad_id, persona_id, nodo_id, rol) values (:'entidad', :'p_jorge', :'uci', 'jefe_servicio');
+insert into public.cargos (entidad_id, persona_id, nodo_id, escalon_id) values (:'entidad', :'p_jorge', :'uci', :'esc_jefe');
+select prueba.error(format('insert into public.cargos (entidad_id, persona_id, nodo_id, escalon_id) values (%L, %L, %L, (select id from public.escalones where entidad_id = %L and base))',
+  :'entidad', :'p_bea', :'uci', :'entidad'), 'lo da el contrato', 'el escalón de quien hace los turnos no se asigna como cargo');
 
 \echo '== 2. Cada uno entra y se vincula por su correo'
 -- Antes de crear una cuenta, Supabase Auth pregunta a la base (hook «Before User Created»).
+reset role;
+insert into public.administradores (correo) values ('raquel@prueba.test');
 set role supabase_auth_admin;
 select public.hook_antes_de_crear_usuario('{"user": {"email": " Bea@Prueba.TEST"}}') as h_si,
+       public.hook_antes_de_crear_usuario('{"user": {"email": "Raquel@prueba.test"}}') as h_admin,
        public.hook_antes_de_crear_usuario('{"user": {"email": "nadie@prueba.test"}}') as h_no \gset
 set role authenticated;
 select prueba.ok(:'h_si'::jsonb = '{}'::jsonb, 'un correo dado de alta puede crear su cuenta');
+select prueba.ok(:'h_admin'::jsonb = '{}'::jsonb, 'y el de la administración de Relevo, aunque no tenga ficha en ningún centro');
 select prueba.ok((:'h_no'::jsonb -> 'error' ->> 'http_code') = '403' and (:'h_no'::jsonb -> 'error' ->> 'message') like '%no está dado de alta%',
   'uno que nadie dio de alta, no: la cuenta no se crea');
 select prueba.error('select public.hook_antes_de_crear_usuario(''{}'')', 'permission denied', 'y desde la app no se puede llamar');
@@ -129,8 +158,11 @@ insert into public.reglas (entidad_id, clave, nodo_id, estamento_id, valores, du
 select prueba.error(format('insert into public.reglas (entidad_id, clave, nodo_id, valores, dureza) values (%L, %L, %L, %L, %L)',
   :'entidad', 'trabajo_continuo', :'uci', '{"minutos": "mucho"}', 'absoluta'), 'entero positivo', 'una regla con valores mal escritos se rechaza');
 select prueba.ok((select count(*) from public.correos) = 5, 'el jefe ve los correos de su unidad');
-select prueba.error(format('insert into public.cargos (entidad_id, persona_id, nodo_id, rol) values (%L, %L, %L, %L)',
-  :'entidad', :'p_jorge', :'raiz', 'administrador'), 'row-level security', 'el jefe no puede hacerse administrador');
+select prueba.error(format('insert into public.cargos (entidad_id, persona_id, nodo_id, escalon_id) values (%L, %L, %L, %L)',
+  :'entidad', :'p_jorge', :'raiz', :'esc_director'), 'row-level security', 'el jefe no puede darse un cargo más alto');
+select prueba.error('insert into public.administradores (correo) values (''jorge@prueba.test'')', 'permission denied', 'ni hacerse administrador de Relevo');
+update public.escalones set capacidades = '{ver}' where id = :'esc_jefe';
+select prueba.ok((select capacidades from public.escalones where id = :'esc_jefe') = '{ver,gestionar,configurar,validar,cobertura}', 'la escalera la cambia la administración: su intento no cambia nada');
 
 \echo '== 4. Borrador, publicación y quién ve qué'
 -- Ana: G24 el lunes (X). Bea: G24 el miércoles (Y). Carlos: M el jueves.
@@ -151,6 +183,38 @@ select prueba.error(format('insert into public.turnos (entidad_id, nodo_id, esta
 select prueba.error(format('insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values (%L,%L,%L,%L,%L,%L,%L)',
   :'entidad', :'uci', :'med', :'tt_n', :'p_ana', (:'d1'::date + 9 + time '20:00') at time zone 'Europe/Madrid', (:'d1'::date + 10 + time '08:00') at time zone 'Europe/Madrid'),
   'no corresponde', 'un tipo de turno de enfermería no vale para medicina');
+
+\echo '== 4b. Perfiles: con cuál se trabaja y qué deja ver cada uno'
+-- La app manda el perfil elegido en la cabecera x-relevo-perfil; aquí se simula con request.headers.
+select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
+select prueba.ok((select count(*) from public.mis_perfiles()) = 3, 'Ana tiene la administración en las dos unidades del centro y su trabajo de médica');
+select prueba.ok((select string_agg(distinct p.tipo || '/' || p.escalon, ',') from public.mis_perfiles() p) = 'administracion/Administración,trabajo/Funcionario',
+  'como administración y como quien hace los turnos');
+select prueba.ok((select clave from public.mis_perfiles() where tipo = 'trabajo') = 'u:' || :'uci' || ':' || :'med', 'su trabajo es la UCI de medicina');
+select prueba.ok((select count(*) from public.turnos) = 4, 'sin perfil, Ana ve los borradores: administra Relevo');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'u:' || :'uci' || ':' || :'med')::text, false) \gset x_
+select prueba.ok((select count(*) from public.turnos) = 0, 'con el perfil de médica no ve los borradores, como cualquier médico de la unidad');
+select prueba.ok(not public.puede('gestionar', :'uci', :'med') and not public.es_administrador(:'entidad'), 'ni gestiona ni administra');
+select prueba.error(format('insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, inicio, fin) values (%L,%L,%L,%L,%L,%L)',
+  :'entidad', :'uci', :'med', :'tt_m', now() + interval '70 days', now() + interval '70 days 7 hours'), 'row-level security', 'ni crea turnos');
+select prueba.ok((select count(*) from public.mis_perfiles()) = 3, 'el selector sigue ofreciéndole todos sus perfiles');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'admin')::text, false) \gset x_
+select prueba.ok((select count(*) from public.turnos) = 4 and public.puede('validar', :'uci', :'med'), 'con el de administración vuelve a verlo y a poder todo');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'lo-que-sea')::text, false) \gset x_
+select prueba.ok((select count(*) from public.turnos) = 0 and not public.puede('ver', :'uci', :'med'), 'un perfil que no existe no deja nada');
+select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'admin')::text, false) \gset x_
+select prueba.ok((select count(*) from public.turnos) = 0 and not public.es_administrador(:'entidad'), 'pedir el perfil de administración no lo da a quien no lo tiene');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'c:' || :'raiz')::text, false) \gset x_
+select prueba.ok(not public.puede('gestionar', :'uci', :'med'), 'ni un cargo en un lugar donde no lo tiene');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'u:' || :'uci' || ':' || :'med')::text, false) \gset x_
+select prueba.ok((select count(*) from public.turnos) = 4 and public.puede('gestionar', :'uci', :'enf'), 'Jorge trabaja como jefe de la UCI, que también cubre enfermería');
+select set_config('request.headers', '', false) \gset x_
+select prueba.ok((select string_agg(p.tipo || '/' || p.escalon || '/' || p.estamento, ',' order by p.estamento) from public.mis_perfiles() p)
+  = 'cargo/Jefe de servicio/Enfermería,trabajo/Jefe de servicio/Medicina',
+  'Jorge entra como jefe en su unidad de medicina, y la de enfermería le sale aparte porque no trabaja en ella');
+select set_config('request.jwt.claims', json_build_object('sub', :'u_bea')::text, false) \gset x_
+select prueba.ok((select count(*) from public.mis_perfiles()) = 1, 'Bea tiene un solo perfil');
 
 select set_config('request.jwt.claims', json_build_object('sub', :'u_bea')::text, false) \gset x_
 select prueba.ok((select count(*) from public.turnos) = 0, 'Bea no ve borradores');
@@ -475,7 +539,7 @@ grant execute on function prueba.mensaje(text) to authenticated;
 -- Eva dirige el centro: define la cobertura, pero no arma el cuadrante.
 insert into auth.users (id, email, email_confirmed_at) values (:'u_eva', 'eva@prueba.test', now());
 insert into public.personas (entidad_id, usuario_id, nombre, apellidos) values (:'entidad', :'u_eva', 'Eva', 'Prueba Directora') returning id as p_eva \gset
-insert into public.cargos (entidad_id, persona_id, nodo_id, rol) values (:'entidad', :'p_eva', :'raiz', 'director');
+insert into public.cargos (entidad_id, persona_id, nodo_id, escalon_id) values (:'entidad', :'p_eva', :'raiz', :'esc_director');
 set role authenticated;
 
 select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
@@ -962,7 +1026,7 @@ select prueba.ok(public.materializar_ciclos(:'im_uci', :'med', '2028-04-03', '20
 
 -- Cambios directos: Carlos es coordinador de la unidad importada.
 reset role;
-insert into public.cargos (entidad_id, persona_id, nodo_id, estamento_id, rol) values (:'entidad', :'p_carlos', :'im_uci', :'med', 'coordinador');
+insert into public.cargos (entidad_id, persona_id, nodo_id, estamento_id, escalon_id) values (:'entidad', :'p_carlos', :'im_uci', :'med', :'esc_coord');
 set role authenticated;
 select t.id as e_ana06 from public.turnos t where t.nodo_id = :'im_uci' and t.persona_id = :'p_ana' and t.inicio = timestamp '2028-04-06 09:00' at time zone 'Europe/Madrid' \gset
 select t.id as e_bea07 from public.turnos t where t.nodo_id = :'im_uci' and t.persona_id = :'p_bea' and t.inicio = timestamp '2028-04-07 09:00' at time zone 'Europe/Madrid' \gset
@@ -1406,7 +1470,9 @@ select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::te
 
 \echo '== 15. Otra organización y accesos sin sesión'
 set role service_role;
-select public.crear_entidad('Otra Clínica', 'Europe/Madrid', 'Otra Clínica', 'centro', 'Olga', 'Externa', 'olga@otra.test') \gset x_
+select public.crear_entidad('Otra Clínica', 'Europe/Madrid', 'Otra Clínica', 'centro') as otra \gset
+insert into public.personas (entidad_id, nombre, apellidos) values (:'otra', 'Olga', 'Externa') returning id as p_olga \gset
+insert into public.correos (entidad_id, persona_id, correo) values (:'otra', :'p_olga', 'olga@otra.test');
 set role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', :'u_olga')::text, false) \gset x_
 select prueba.ok(public.vincular_cuenta() = 1, 'Olga entra en la suya');
@@ -1417,9 +1483,15 @@ select prueba.error(format('insert into public.turnos (entidad_id, nodo_id, esta
   :'entidad', :'uci', :'med', :'tt_m', now() + interval '90 days', now() + interval '90 days 7 hours'), 'row-level security', 'Olga no puede escribir en otra organización');
 select prueba.error('select public._aplicar_solicitud(gen_random_uuid(), true, ''x'')', 'permission denied', 'las funciones internas no se pueden llamar');
 select prueba.error('select public.marcar_realizados()', 'permission denied', 'la tarea periódica tampoco');
+select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
+select prueba.ok((select count(*) from public.personas where entidad_id = :'otra') = 1, 'la administración de Relevo ve el centro nuevo');
+select set_config('request.headers', json_build_object('x-relevo-perfil', 'u:' || :'uci' || ':' || :'med')::text, false) \gset x_
+select prueba.ok((select count(*) from public.personas where entidad_id = :'otra') = 0, 'con su perfil de médica, no');
+select set_config('request.headers', '', false) \gset x_
+select prueba.ok(not exists (select 1 from public.mis_perfiles() where entidad_id = :'otra'), 'donde no tiene ficha, su administración todavía no abre perfil');
 set role anon;
 select prueba.error('select count(*) from public.turnos', 'permission denied', 'sin sesión no se lee nada');
-select prueba.error('select public.crear_entidad(''a'',''Europe/Madrid'',''a'',''a'',''a'',''a'',''a@a.test'')', 'permission denied', 'sin sesión no se crea nada');
+select prueba.error('select public.crear_entidad(''a'',''Europe/Madrid'',''a'',''a'')', 'permission denied', 'sin sesión no se crea nada');
 
 \echo '== 16. Supresión de datos y borrado de una organización'
 set role authenticated;

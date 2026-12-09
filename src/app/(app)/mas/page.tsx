@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
-import { AppBar } from '@/componentes/AppBar';
-import { exigirUnidad, textoUnidad } from '@/lib/datos';
+import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, IdCard, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
+import { exigirUnidad } from '@/lib/datos';
 import s from '../app.module.css';
+import { Barra } from '../Barra';
 
 export const metadata: Metadata = { title: 'Más · Relevo' };
 
@@ -12,7 +12,7 @@ export default async function Mas() {
   const p = ctx.persona;
   return (
     <>
-      <AppBar title="Más" subtitle={textoUnidad(ctx.unidad)} />
+      <Barra title="Más" />
       <main className={s.contenido}>
         <div className={s.tarjeta}>
           <p className={s.texto}>
@@ -21,12 +21,22 @@ export default async function Mas() {
             </strong>
           </p>
           <p className={s.suave}>
-            {ctx.correo}
-            {ctx.unidad ? ` · ${ctx.unidad.estamento}` : ''}
-            {ctx.administra ? ' · Administración' : ctx.gestiona ? ' · Gestiona el cuadrante' : ''}
+            {ctx.correo} · {ctx.unidad.estamento} · {ctx.perfil.escalon}
           </p>
         </div>
         <ul className={s.menu}>
+          {ctx.perfiles.length > 1 ? (
+            <li>
+              <a className={s.menuItem} href="/perfil">
+                <IdCard aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Cambiar de perfil</span>
+                  <span>Ahora: {ctx.perfil.escalon}</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </a>
+            </li>
+          ) : null}
           <li>
             <Link className={s.menuItem} href="/ofertas">
               <Hand aria-hidden="true" />

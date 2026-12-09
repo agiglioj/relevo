@@ -28,7 +28,7 @@ const esperado = new Map([
 const { page, errores } = await persona();
 let fallos = 0;
 try {
-  await entrar(page, 'vidal@demo.test');
+  await entrar(page, 'vidal@demo.test', 'Residente');
   await page.goto('http://localhost:3000/mi-horario', { waitUntil: 'networkidle' });
   const tarjetas = await page.locator('section[aria-labelledby="proximos"] li').allInnerTexts();
   console.log(`${tarjetas.length} tarjetas`);
