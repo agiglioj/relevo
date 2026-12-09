@@ -7,7 +7,7 @@ import type { TipoAusencia } from './turnos';
 export const COMO_AUSENCIA: Record<TipoAusencia, { etiqueta: string; ayuda: string; turnos: (uno: boolean) => string; directa: boolean }> = {
   no_disponible: {
     etiqueta: 'Baja (no disponible)',
-    ayuda: 'Entra sin aprobación y tu jefe recibe el aviso. No se pide el motivo: tus compañeros solo ven que no estás disponible.',
+    ayuda: 'Entra sin aprobación y tu jefe recibe el aviso. Mientras dura, nadie te puede poner turnos. No se pide el motivo: tus compañeros solo ven que no estás disponible.',
     turnos: (uno) => (uno ? 'Queda por cubrir y tu jefe recibe el aviso.' : 'Quedan por cubrir y tu jefe recibe el aviso.'),
     directa: true,
   },
@@ -25,13 +25,13 @@ export const COMO_AUSENCIA: Record<TipoAusencia, { etiqueta: string; ayuda: stri
   },
   vacaciones: {
     etiqueta: 'Vacaciones',
-    ayuda: 'Las aprueba tu jefe. Aprobadas, tus turnos de esas fechas quedan por cubrir.',
+    ayuda: 'Las aprueba tu jefe. Aprobadas, tus turnos de esas fechas quedan por cubrir y nadie te puede poner otros.',
     turnos: (uno) => (uno ? 'Si te las aprueban, queda por cubrir.' : 'Si te las aprueban, quedan por cubrir.'),
     directa: false,
   },
   permiso: {
     etiqueta: 'Permiso',
-    ayuda: 'Lo aprueba tu jefe. Aprobado, tus turnos de esas fechas quedan por cubrir.',
+    ayuda: 'Lo aprueba tu jefe. Aprobado, tus turnos de esas fechas quedan por cubrir y nadie te puede poner otros.',
     turnos: (uno) => (uno ? 'Si te lo aprueban, queda por cubrir.' : 'Si te lo aprueban, quedan por cubrir.'),
     directa: false,
   },

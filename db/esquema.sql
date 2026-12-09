@@ -647,9 +647,10 @@ create table public.ausencias (
   constraint ausencias_sin_solape exclude using gist (persona_id with =, tstzrange(inicio, fin, '[)') with &&)
     where (estado in ('solicitada', 'aprobada'))
 );
--- Ausencias que dejan los turnos por cubrir: la baja, las vacaciones y los
--- permisos. Un curso, un congreso u otra ausencia avisan del cruce, pero la
--- guardia sigue a nombre de quien la tiene.
+-- Ausencias que bloquean: la baja (en Chile, licencia médica), las vacaciones y los
+-- permisos. Dejan los turnos por cubrir, y mientras duran nadie le pone turnos a esa
+-- persona: ni el jefe, ni un colega, ni el generador. Un curso, un congreso u otra
+-- ausencia solo avisan: la guardia sigue a nombre de quien la tiene.
 create or replace function public._ausencia_bloquea(p_tipo text)
 returns boolean
 language sql immutable
@@ -1678,6 +1679,39 @@ $$;
 create trigger turnos_validar before insert or update on public.turnos
   for each row execute function public._turnos_validar();
 
+-- Nadie entra en un turno durante una baja, unas vacaciones o un permiso aprobados, venga
+-- de donde venga: el jefe, un colega, el generador o la planilla. Lo que ya tenía sigue a
+-- su nombre, por cambiar, hasta que otro lo haga. Un curso o un congreso no bloquean.
+create or replace function public._turnos_disponible()
+returns trigger
+language plpgsql security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_zona text;
+begin
+  if new.persona_id is null or new.estado not in ('borrador', 'publicado') then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.persona_id is not distinct from old.persona_id
+     and new.inicio = old.inicio and new.fin = old.fin then
+    return new;
+  end if;
+  if exists (
+    select 1 from public.ausencias a
+    where a.persona_id = new.persona_id and a.estado = 'aprobada' and public._ausencia_bloquea(a.tipo)
+      and a.inicio < new.fin and a.fin > new.inicio) then
+    select n.zona_horaria into v_zona from public.nodos n where n.id = new.nodo_id;
+    raise exception '% no está disponible el %.', public._nombre(new.persona_id),
+      to_char(new.inicio at time zone v_zona, 'DD/MM/YYYY');
+  end if;
+  return new;
+end
+$$;
+
+create trigger turnos_disponible before insert or update of persona_id, inicio, fin on public.turnos
+  for each row execute function public._turnos_disponible();
+
 -- Pase de guardia: los minutos que se pagan a quien cierra el turno. Los lleva el
 -- turno entero o, si va por tramos, el tramo que termina cuando termina el turno.
 create or replace function public._minutos_pase(t public.turnos)
@@ -2531,7 +2565,7 @@ begin
     where (ci.fin_de_semana or extract(isodow from d.fecha) < 6)
       and not exists (
       select 1 from public.ausencias a
-      where a.persona_id = d.persona_id and a.estado = 'aprobada'
+      where a.persona_id = d.persona_id and a.estado = 'aprobada' and public._ausencia_bloquea(a.tipo)
         and a.inicio < ((d.fecha + tt.inicio_local + make_interval(mins => tt.minutos)) at time zone d.zona)
         and a.fin > ((d.fecha + tt.inicio_local) at time zone d.zona))
   ),
@@ -2641,7 +2675,8 @@ begin
         v_motivo := 'la parte que hace no cae dentro del turno';
       elsif exists (
         select 1 from public.ausencias a
-        where a.persona_id = v_f.persona_id and a.estado = 'aprobada' and a.inicio < v_pf and a.fin > v_pi) then
+        where a.persona_id = v_f.persona_id and a.estado = 'aprobada' and public._ausencia_bloquea(a.tipo)
+          and a.inicio < v_pf and a.fin > v_pi) then
         v_motivo := 'tiene una ausencia ese día';
       elsif exists (
         select 1 from public.turnos x
@@ -2897,7 +2932,8 @@ begin
 end
 $$;
 
--- ¿Está libre esa persona en ese horario? p_excepto: turnos que va a soltar.
+-- ¿Está libre esa persona en ese horario? p_excepto: turnos que va a soltar. Un curso
+-- o un congreso no la ocupan: solo avisan.
 create or replace function public._libre(p_persona uuid, p_inicio timestamptz, p_fin timestamptz, p_excepto uuid[])
 returns void
 language plpgsql stable security definer
@@ -2914,7 +2950,7 @@ begin
   end if;
   if exists (
     select 1 from public.ausencias a
-    where a.persona_id = p_persona and a.estado = 'aprobada'
+    where a.persona_id = p_persona and a.estado = 'aprobada' and public._ausencia_bloquea(a.tipo)
       and tstzrange(a.inicio, a.fin, '[)') && tstzrange(p_inicio, p_fin, '[)')) then
     raise exception '% no está disponible en ese horario.', public._nombre(p_persona);
   end if;

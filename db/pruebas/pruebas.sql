@@ -1389,6 +1389,69 @@ select prueba.ok((select count(distinct coalesce(turno_origen_id, id)) from publ
                   where nodo_id = :'im_uci' and estado in ('borrador', 'publicado') and inicio >= timestamp '2028-08-01' at time zone 'Europe/Madrid' and inicio < timestamp '2028-09-01' at time zone 'Europe/Madrid') = :ago_vivos,
   'y se vuelve a generar entera');
 
+\echo '== 13j. Ausencias que bloquean y ausencias que avisan'
+-- Octubre de 2028 en la unidad importada, con Carlos de coordinador. Jorge ya tenía el D12 del
+-- lunes 9 cuando le dan la baja de ese día; Bea está de vacaciones del lunes 2 al viernes 6 y Ana
+-- tiene un curso del miércoles 11 a las 8 al jueves 12 a las 8.
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_carlos')::text, false) \gset x_
+select public.asignar_turno(:'im_uci', :'med', :'im_d12', '2028-10-09', :'p_jorge') as j_jorge9 \gset
+reset role;
+insert into public.ausencias (entidad_id, persona_id, tipo, inicio, fin, estado) values
+  (:'entidad', :'p_bea', 'vacaciones', timestamp '2028-10-02 00:00' at time zone 'Europe/Madrid', timestamp '2028-10-07 00:00' at time zone 'Europe/Madrid', 'aprobada'),
+  (:'entidad', :'p_jorge', 'no_disponible', timestamp '2028-10-09 00:00' at time zone 'Europe/Madrid', timestamp '2028-10-10 00:00' at time zone 'Europe/Madrid', 'aprobada'),
+  (:'entidad', :'p_carlos', 'vacaciones', timestamp '2028-10-13 00:00' at time zone 'Europe/Madrid', timestamp '2028-10-14 00:00' at time zone 'Europe/Madrid', 'solicitada');
+insert into public.ausencias (entidad_id, persona_id, tipo, detalle, inicio, fin, estado) values
+  (:'entidad', :'p_ana', 'curso_congreso', 'Curso de ecografía', timestamp '2028-10-11 08:00' at time zone 'Europe/Madrid', timestamp '2028-10-12 08:00' at time zone 'Europe/Madrid', 'aprobada');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_carlos')::text, false) \gset x_
+select prueba.error(format('select public.asignar_turno(%L, %L, %L, %L, %L)', :'im_uci', :'med', :'im_d12', '2028-10-03', :'p_bea'),
+  'no está disponible el 03/10/2028', 'el coordinador no le puede poner un turno a quien está de vacaciones');
+select prueba.error(format('select public.asignar_turno(%L, %L, %L, %L, %L)', :'im_uci', :'med', :'im_m6', '2028-10-09', :'p_jorge'),
+  'no está disponible el 09/10/2028', 'ni a quien está de baja');
+select public.asignar_turno(:'im_uci', :'med', :'im_d12', '2028-10-04', :'p_carlos') as j_d12 \gset
+select prueba.error(format('select public.reasignar_turno(%L, %L)', :'j_d12', :'p_bea'),
+  'no está disponible', 'ni dárselo después');
+select public.asignar_turno(:'im_uci', :'med', :'im_d12', '2028-10-12', :'p_bea') as j_bea12 \gset
+select prueba.error(format('select public.permutar_turnos(%L, %L)', :'j_d12', :'j_bea12'),
+  'no está disponible', 'ni hacer una permuta que la deje trabajando en sus vacaciones');
+select public.asignar_turno(:'im_uci', :'med', :'im_m6', '2028-10-11', :'p_ana') as j_ana11 \gset
+select prueba.ok((select persona_id from public.turnos where id = :'j_ana11') = :'p_ana'::uuid,
+  'un curso solo avisa: a quien tiene un curso se le puede poner un turno ese día');
+select public.asignar_turno(:'im_uci', :'med', :'im_d12', '2028-10-13', :'p_carlos') as j_carlos13 \gset
+select prueba.ok((select persona_id from public.turnos where id = :'j_carlos13') = :'p_carlos'::uuid,
+  'unas vacaciones que esperan aprobación todavía no bloquean');
+select prueba.ok((select persona_id from public.turnos where id = :'j_jorge9') = :'p_jorge'::uuid,
+  'el turno que Jorge ya tenía sigue a su nombre, por cubrir');
+reset role;
+update public.turnos set estado = 'publicado' where id = :'j_jorge9';
+select prueba.ok((select estado from public.turnos where id = :'j_jorge9') = 'publicado', 'y se publica igual');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_carlos')::text, false) \gset x_
+select public.reasignar_turno(:'j_jorge9', :'p_carlos') \gset x_
+select prueba.ok((select persona_id from public.turnos where id = :'j_jorge9') = :'p_carlos'::uuid,
+  'hasta que el coordinador se lo da a otro');
+reset role;
+select prueba.error(format('select public._libre(%L, %L, %L, null)', :'p_bea',
+    timestamp '2028-10-03 10:00' at time zone 'Europe/Madrid', timestamp '2028-10-03 12:00' at time zone 'Europe/Madrid'),
+  'no está disponible en ese horario', 'un colega no le puede proponer un cambio a quien está de vacaciones');
+select public._libre(:'p_ana', timestamp '2028-10-11 21:00' at time zone 'Europe/Madrid', timestamp '2028-10-11 23:00' at time zone 'Europe/Madrid', null) \gset x_
+select prueba.ok(true, 'pero sí a quien tiene un curso');
+-- El generador tampoco pone a nadie en sus vacaciones, y a quien tiene un curso sí.
+insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, color)
+  values (:'entidad', :'im_uci', :'med', 'T1', 'Prueba de ausencias', '16:00', 120, 'gris') returning id as j_t1 \gset
+insert into public.fijos (entidad_id, persona_id, nodo_id, estamento_id, tipo_turno_id, dia_semana, desde, hasta) values
+  (:'entidad', :'p_bea', :'im_uci', :'med', :'j_t1', 2, '2028-10-01', '2028-10-14'),
+  (:'entidad', :'p_ana', :'im_uci', :'med', :'j_t1', 3, '2028-10-01', '2028-10-14');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_carlos')::text, false) \gset x_
+select public.materializar_fijos(:'im_uci', :'med', '2028-10-01', '2028-10-14') as j_fijos \gset
+reset role;
+select prueba.ok((select string_agg(p.nombre || ' ' || to_char(t.inicio at time zone 'Europe/Madrid', 'DD'), ', ' order by t.inicio)
+                  from public.turnos t join public.personas p on p.id = t.persona_id where t.tipo_turno_id = :'j_t1') = 'Ana 04, Bea 10, Ana 11',
+  'el fijo de Bea se salta el martes de vacaciones y el de Ana cae en el día del curso');
+select prueba.ok(:'j_fijos'::jsonb -> 'omitidos' @> '[{"motivo": "tiene una ausencia ese día"}]', 'y dice por qué no puso a Bea');
+
 \echo '== 14. Lo personal es personal'
 select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
 insert into public.turnos_externos (lugar, inicio, fin, importe, moneda) values ('Otro hospital', now() + interval '20 days', now() + interval '20 days 24 hours', 120000, 'EUR');

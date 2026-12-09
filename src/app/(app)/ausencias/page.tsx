@@ -105,7 +105,7 @@ export default async function Ausencias() {
       <Barra title="Ausencias" />
       <main className={s.contenido}>
         <p className={s.suave}>
-          Una baja, un curso o un congreso entran solos: la baja deja tus turnos por cubrir y avisa a tu jefe; un curso avisa del cruce y el turno sigue a tu nombre. Las vacaciones y los permisos los aprueba tu jefe.
+          Una baja, un curso o un congreso entran solos. La baja deja tus turnos por cubrir, avisa a tu jefe y, mientras dura, nadie te puede poner turnos; un curso solo avisa del cruce y el turno sigue a tu nombre. Las vacaciones y los permisos los aprueba tu jefe y, aprobados, funcionan como la baja.
         </p>
         <NuevaAusencia
           hoy={hoyU}
