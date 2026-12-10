@@ -20,8 +20,12 @@ import r from './Reglas.module.css';
 export interface ReglaVista {
   id: string;
   clave: ClaveRegla;
-  /** En las de horas. */
+  /** En las de horas y en el descanso después de un turno. */
   minutos: number;
+  /** En el máximo al mes. */
+  veces?: number;
+  /** En el descanso después de un turno: las mañanas que caen en él cuentan como trabajadas. */
+  valorado?: boolean;
   /** En la de compañía: a quién, en qué turno y qué turno deja de hacer falta con la segunda persona. */
   persona?: string;
   sigla?: string;
@@ -58,6 +62,15 @@ export function ListaReglas({ reglas, onEditar }: { reglas: ReglaVista[]; onEdit
           <p className={r.valor}>
             {x.clave === 'acompanado' ? (
               `${x.persona ?? 'Alguien'} necesita compañía en la ${x.sigla ?? 'guardia'}`
+            ) : x.clave === 'descanso_tras_turno' ? (
+              <>
+                <span className="num">{horas(x.minutos)}</span> de descanso después del {x.sigla ?? 'turno'}
+                {x.valorado ? '; las mañanas que caen en él cuentan como trabajadas' : ''}
+              </>
+            ) : x.clave === 'maximo_al_mes' ? (
+              <>
+                {x.sigla ?? 'Ese turno'}: <span className="num">{x.veces ?? 0}</span> {x.veces === 1 ? 'vez' : 'veces'} al mes como máximo
+              </>
             ) : (
               <>
                 <span className="num">{horas(x.minutos)}</span>
@@ -88,6 +101,10 @@ export function ListaReglas({ reglas, onEditar }: { reglas: ReglaVista[]; onEdit
 export interface ReglaEditada {
   clave: ClaveRegla;
   minutos: number;
+  /** En el máximo al mes. */
+  veces: number;
+  /** En el descanso después de un turno. */
+  valorado: boolean;
   /** En la de compañía. */
   personaId: string;
   tipoId: string;
@@ -124,15 +141,30 @@ export function FormRegla({
 }) {
   const [v, setV] = useState(inicial);
   const [texto, setTexto] = useState(inicial.minutos ? String(inicial.minutos / 60).replace('.', ',') : '');
+  const [veces, setVeces] = useState(inicial.veces ? String(inicial.veces) : '');
   const [intentado, setIntentado] = useState(false);
   const [fallos, setFallos] = useState(0);
   const formRef = useFocoEnError(fallos);
+  const forma = REGLA[v.clave].forma;
   const deHoras = REGLA[v.clave].horas;
+  const conTipo = forma !== 'horas';
   const valor = /^\d{1,3}([,.]\d{1,2})?$/.test(texto.trim()) ? Math.round(Number(texto.trim().replace(',', '.')) * 60) : null;
+  const nVeces = /^\d{1,2}$/.test(veces.trim()) && Number(veces) > 0 ? Number(veces) : null;
   const errValor = intentado && deHoras && !valor ? `Escribe las horas: por ejemplo, ${deHoras.ejemplo}.` : undefined;
-  const errPersona = intentado && !deHoras && !v.personaId ? 'Elige a la persona.' : undefined;
-  const errTipo = intentado && !deHoras && !v.tipoId ? 'Elige el turno.' : undefined;
+  const errVeces = intentado && forma === 'al_mes' && !nVeces ? 'Escribe cuántas veces: por ejemplo, 3.' : undefined;
+  const errPersona = intentado && forma === 'compania' && !v.personaId ? 'Elige a la persona.' : undefined;
+  const errTipo = intentado && conTipo && !v.tipoId ? 'Elige el turno.' : undefined;
   const errFechas = v.desde && v.hasta && v.hasta < v.desde ? 'La fecha final no puede ser anterior a la inicial.' : undefined;
+  const selectorTipo = (
+    <SelectField label="Turno" required value={v.tipoId} onChange={(e) => setV({ ...v, tipoId: e.target.value })} error={errTipo}>
+      <option value="">Elige el turno</option>
+      {tipos.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.sigla} · {t.nombre}
+        </option>
+      ))}
+    </SelectField>
+  );
   return (
     <form
       ref={formRef}
@@ -142,11 +174,11 @@ export function FormRegla({
       onSubmit={(e) => {
         e.preventDefault();
         setIntentado(true);
-        if ((deHoras ? !valor : !v.personaId || !v.tipoId) || errFechas) {
+        if ((deHoras && !valor) || (forma === 'al_mes' && !nVeces) || (forma === 'compania' && !v.personaId) || (conTipo && !v.tipoId) || errFechas) {
           setFallos((n) => n + 1);
           return;
         }
-        onGuardar?.({ ...v, minutos: deHoras ? valor! : 0, fuente: v.fuente.trim() });
+        onGuardar?.({ ...v, minutos: deHoras ? valor! : 0, veces: forma === 'al_mes' ? nVeces! : 0, fuente: v.fuente.trim() });
       }}
     >
       {errorServidor ? (
@@ -161,9 +193,9 @@ export function FormRegla({
           </option>
         ))}
       </SelectField>
-      {deHoras ? (
+      {forma === 'horas' && deHoras ? (
         <TextField label={deHoras.valor} required inputMode="decimal" autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} error={errValor} />
-      ) : (
+      ) : forma === 'compania' ? (
         <div className={s.par}>
           <SelectField label="Persona" required value={v.personaId} onChange={(e) => setV({ ...v, personaId: e.target.value })} error={errPersona}>
             <option value="">Elige a la persona</option>
@@ -173,14 +205,25 @@ export function FormRegla({
               </option>
             ))}
           </SelectField>
-          <SelectField label="Turno" required value={v.tipoId} onChange={(e) => setV({ ...v, tipoId: e.target.value })} error={errTipo}>
-            <option value="">Elige el turno</option>
-            {tipos.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.sigla} · {t.nombre}
-              </option>
-            ))}
-          </SelectField>
+          {selectorTipo}
+        </div>
+      ) : forma === 'tras_turno' && deHoras ? (
+        <>
+          <div className={s.par}>
+            {selectorTipo}
+            <TextField label={deHoras.valor} required inputMode="decimal" autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} error={errValor} />
+          </div>
+          <Switch
+            label="Cuenta como trabajado"
+            description="Las mañanas de jornada ordinaria que caen en ese descanso cuentan como trabajadas (permiso valorado)."
+            checked={v.valorado}
+            onCheckedChange={(c) => setV({ ...v, valorado: c })}
+          />
+        </>
+      ) : (
+        <div className={s.par}>
+          {selectorTipo}
+          <TextField label="Veces al mes como máximo" required inputMode="numeric" autoComplete="off" value={veces} onChange={(e) => setVeces(e.target.value)} error={errVeces} />
         </div>
       )}
       <SegmentedControl
@@ -203,7 +246,7 @@ export function FormRegla({
         <TextField label="Vale desde (opcional)" type="date" value={v.desde} onChange={(e) => setV({ ...v, desde: e.target.value })} />
         <TextField label="Hasta (opcional)" type="date" value={v.hasta} onChange={(e) => setV({ ...v, hasta: e.target.value })} error={errFechas} />
       </div>
-      {deHoras ? <Switch label={`Para todos los estamentos, no solo ${estamento}`} checked={v.todos} onCheckedChange={(c) => setV({ ...v, todos: c })} /> : null}
+      {forma === 'horas' ? <Switch label={`Para todos los estamentos, no solo ${estamento}`} checked={v.todos} onCheckedChange={(c) => setV({ ...v, todos: c })} /> : null}
       {!nueva ? <Switch label="Activa" description={v.activa ? undefined : 'Desactivada, no se evalúa.'} checked={v.activa} onCheckedChange={(c) => setV({ ...v, activa: c })} /> : null}
       <div className={s.botones}>
         <Button type="submit" variant="primary" loading={enviando}>

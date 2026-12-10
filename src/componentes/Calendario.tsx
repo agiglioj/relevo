@@ -157,6 +157,7 @@ const AUSENCIA_CORTA: Record<TipoAusencia, string> = {
   curso_congreso: 'Curso',
   otro: 'Otro',
   no_disponible: 'N/D',
+  reduccion: 'RJ',
 };
 
 function describirCelda(d: DiaMes): string {

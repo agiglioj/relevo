@@ -10,6 +10,7 @@ import type { MesCalendario, TipoCalendario } from '@/lib/planilla';
 import { CambiosDirectos } from './CambiosDirectos';
 import { HojaMes } from './HojaMes';
 import { HojaTurno, type TurnoCambio } from './HojaTurno';
+import type { TipoParaAnadir } from './AnadirTurno';
 
 export interface DatosCambios {
   turnos: TurnoCambio[];
@@ -23,6 +24,8 @@ export interface DatosCambios {
   hasta: string;
   /** La hora de la página (ms). */
   ahora: number;
+  /** Los tipos de turno de la unidad, para añadir uno que no está en la cobertura. */
+  tipos: TipoParaAnadir[];
 }
 
 export function PanelCuadrante({
@@ -71,7 +74,21 @@ export function PanelCuadrante({
       />
       {cambios ? (
         <>
-          <CambiosDirectos turnos={cambios.turnos} personas={cambios.personas} diaInicial={cambios.dia} desde={cambios.desde} hasta={cambios.hasta} onAbrir={setAbierto} />
+          <CambiosDirectos
+            turnos={cambios.turnos}
+            personas={cambios.personas}
+            diaInicial={cambios.dia}
+            desde={cambios.desde}
+            hasta={cambios.hasta}
+            tipos={cambios.tipos}
+            nodo={cambios.nodo}
+            estamento={cambios.estamento}
+            onAbrir={setAbierto}
+            onHecho={(m) => {
+              setHecho(m);
+              router.refresh();
+            }}
+          />
           <HojaTurno
             turno={abierto}
             turnos={cambios.turnos}

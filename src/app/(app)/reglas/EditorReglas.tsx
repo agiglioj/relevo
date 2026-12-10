@@ -41,17 +41,25 @@ export function EditorReglas(p: {
   async function guardar(v: ReglaEditada) {
     setEnviando(true);
     setError('');
-    const deHoras = !!REGLA[v.clave].horas;
+    const forma = REGLA[v.clave].forma;
+    const valores =
+      forma === 'horas'
+        ? { minutos: v.minutos }
+        : forma === 'compania'
+          ? { tipo_turno_id: v.tipoId }
+          : forma === 'tras_turno'
+            ? { tipo_turno_id: v.tipoId, minutos: v.minutos, valorado: v.valorado }
+            : { tipo_turno_id: v.tipoId, veces: v.veces };
     const fila = {
       clave: v.clave,
-      valores: deHoras ? { minutos: v.minutos } : { tipo_turno_id: v.tipoId },
-      ...(deHoras ? {} : { persona_id: v.personaId }),
+      valores,
+      ...(forma === 'compania' ? { persona_id: v.personaId } : {}),
       dureza: v.dureza,
       compensable: v.dureza === 'relativa' && v.compensable,
       fuente: v.fuente || null,
       vigente_desde: v.desde || null,
       vigente_hasta: v.hasta || null,
-      estamento_id: deHoras && v.todos ? null : p.estamento,
+      estamento_id: forma === 'horas' && v.todos ? null : p.estamento,
     };
     const { error: err } =
       abierta === 'nueva' || !abierta
@@ -90,6 +98,8 @@ export function EditorReglas(p: {
       ? {
           clave: abierta.clave,
           minutos: abierta.valores.minutos ?? 0,
+          veces: abierta.valores.veces ?? 0,
+          valorado: abierta.valores.valorado ?? false,
           personaId: abierta.persona_id ?? '',
           tipoId: abierta.valores.tipo_turno_id ?? tipoPorDefecto,
           dureza: abierta.dureza,
@@ -103,6 +113,8 @@ export function EditorReglas(p: {
       : {
           clave: 'descanso_entre_turnos',
           minutos: 0,
+          veces: 0,
+          valorado: true,
           personaId: '',
           tipoId: tipoPorDefecto,
           dureza: 'relativa',

@@ -79,6 +79,8 @@ export default async function Reglas() {
       id: x.id,
       clave: x.clave,
       minutos: x.valores.minutos ?? 0,
+      veces: x.valores.veces,
+      valorado: x.valores.valorado,
       persona: x.persona_id ? nombrePersona(x.persona_id) : undefined,
       sigla: tipo ? sigla(tipo) : undefined,
       doble: x.clave === 'acompanado' && tipo ? textoDoble(tipo, vigentes, sigla) : null,

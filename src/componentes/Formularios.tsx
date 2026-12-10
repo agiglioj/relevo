@@ -104,7 +104,7 @@ export function FormPermuta({
   );
 }
 
-const ORDEN_AUSENCIAS: TipoAusencia[] = ['no_disponible', 'curso_congreso', 'vacaciones', 'permiso', 'otro'];
+const ORDEN_AUSENCIAS: TipoAusencia[] = ['no_disponible', 'curso_congreso', 'vacaciones', 'permiso', 'reduccion', 'otro'];
 
 /**
  * Avisar de una ausencia o pedirla (S07). La baja, los cursos y lo demás entran directos; las
@@ -115,6 +115,7 @@ export function FormAusencia({
   turnos = [],
   personas,
   inicioDia = (f) => `${f}T00:00:00`,
+  conReduccion = false,
   errorServidor,
   enviando = false,
   onEnviar,
@@ -127,6 +128,8 @@ export function FormAusencia({
   personas?: Array<{ id: string; nombre: string }>;
   /** El instante en que empieza un día en la unidad, para comparar con los turnos. */
   inicioDia?: (fecha: string) => string;
+  /** La unidad lleva jornada ordinaria con reducción: se ofrece pedir días de reducción. */
+  conReduccion?: boolean;
   errorServidor?: string;
   enviando?: boolean;
   onEnviar?: (v: { tipo: TipoAusencia; desde: string; hasta: string; detalle: string; personaId: string }) => void;
@@ -183,7 +186,7 @@ export function FormAusencia({
         </SelectField>
       ) : null}
       <SelectField label="Qué es" value={tipo} onChange={(e) => setTipo(e.target.value as TipoAusencia)} hint={como.ayuda}>
-        {ORDEN_AUSENCIAS.map((x) => (
+        {ORDEN_AUSENCIAS.filter((x) => conReduccion || x !== 'reduccion').map((x) => (
           <option key={x} value={x}>
             {COMO_AUSENCIA[x].etiqueta}
           </option>
@@ -218,7 +221,15 @@ export function FormAusencia({
       ) : null}
       <div className={s.botones}>
         <Button type="submit" variant="primary" loading={enviando}>
-          {personas ? 'Registrar ausencia' : como.directa ? 'Avisar' : `Pedir ${tipo === 'vacaciones' ? 'vacaciones' : 'permiso'}`}
+          {personas
+            ? 'Registrar ausencia'
+            : como.directa
+              ? 'Avisar'
+              : tipo === 'reduccion'
+                ? desde === hasta
+                  ? 'Pedir el día'
+                  : 'Pedir los días'
+                : `Pedir ${tipo === 'vacaciones' ? 'vacaciones' : 'permiso'}`}
         </Button>
       </div>
     </form>

@@ -1452,6 +1452,198 @@ select prueba.ok((select string_agg(p.nombre || ' ' || to_char(t.inicio at time 
   'el fijo de Bea se salta el martes de vacaciones y el de Ana cae en el día del curso');
 select prueba.ok(:'j_fijos'::jsonb -> 'omitidos' @> '[{"motivo": "tiene una ausencia ese día"}]', 'y dice por qué no puso a Bea');
 
+\echo '== 13k. Hospital público: mañana sin tope, descanso tras la guardia, reducción de jornada, petición del mes y propuesta del generador'
+-- Octubre de 2029 en una UCI pública nueva, con Jorge de jefe. La mañana de 8 a 15 es la
+-- jornada ordinaria y pide al menos dos; la guardia de entre semana va de 15 a 8 y la de fin
+-- de semana de 8 a 8, con la hora de pase pagada; el módulo de tarde es opcional, uno por día.
+insert into public.nodos (entidad_id, padre_id, nombre, tipo) values (:'entidad', :'raiz', 'UCI pública', 'unidad') returning id as up \gset
+insert into public.cargos (entidad_id, persona_id, nodo_id, escalon_id) values (:'entidad', :'p_jorge', :'up', :'esc_jefe');
+insert into public.contratos (entidad_id, persona_id, nodo_id, estamento_id, vigente_desde) values
+  (:'entidad', :'p_bea', :'up', :'med', '2029-01-01'),
+  (:'entidad', :'p_carlos', :'up', :'med', '2029-01-01'),
+  (:'entidad', :'p_ana', :'up', :'med', '2029-01-01');
+insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, ordinario)
+  values (:'entidad', :'up', :'med', 'M', 'Mañana', '08:00', 420, true) returning id as up_m \gset
+insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, minutos_pase, guardia, cuenta_en_jornada)
+  values (:'entidad', :'up', :'med', 'G', 'Guardia', '15:00', 1020, 60, true, false) returning id as up_g \gset
+insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, minutos_pase, guardia, cuenta_en_jornada)
+  values (:'entidad', :'up', :'med', 'GF', 'Guardia de fin de semana', '08:00', 1440, 60, true, false) returning id as up_gf \gset
+insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, cuenta_en_jornada)
+  values (:'entidad', :'up', :'med', 'MOD', 'Módulo de tarde', '15:00', 240, false) returning id as up_mod \gset
+select prueba.error(format('insert into public.tipos_turno (entidad_id, nodo_id, estamento_id, sigla, nombre, inicio_local, minutos, ordinario) values (%L, %L, %L, %L, %L, %L, 420, true)',
+    :'entidad', :'up', :'med', 'M2', 'Otra mañana', '08:00'),
+  '23505', 'una unidad tiene un solo turno de jornada ordinaria');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
+select prueba.error(format('select public.definir_cobertura(%L, %L, %L::jsonb, %L)', :'up', :'med',
+    jsonb_build_array(jsonb_build_object('tipo_turno_id', :'up_m', 'clase', 'laborable', 'requeridas', 2, 'tope', 3, 'sin_tope', true)), '2029-01-01'),
+  'sin tope no lleva', 'un turno sin tope no lleva número de tope');
+select public.definir_cobertura(:'up', :'med', jsonb_build_array(
+  jsonb_build_object('tipo_turno_id', :'up_m', 'clase', 'laborable', 'requeridas', 2, 'sin_tope', true),
+  jsonb_build_object('tipo_turno_id', :'up_g', 'clase', 'laborable', 'requeridas', 1),
+  jsonb_build_object('tipo_turno_id', :'up_gf', 'clase', 'fin_de_semana', 'requeridas', 1),
+  jsonb_build_object('tipo_turno_id', :'up_mod', 'clase', 'laborable', 'requeridas', 0, 'tope', 1)), '2029-01-01') \gset x_
+select public.asignar_turno(:'up', :'med', :'up_m', '2029-10-01', :'p_bea') \gset x_
+select public.asignar_turno(:'up', :'med', :'up_m', '2029-10-01', :'p_carlos') \gset x_
+select public.asignar_turno(:'up', :'med', :'up_m', '2029-10-01', :'p_ana') \gset x_
+select prueba.ok((select count(*) from public.turnos where tipo_turno_id = :'up_m' and persona_id is not null) = 3,
+  'la mañana sin tope pide al menos dos y admite a todos los que vienen: nadie sobra');
+select public.asignar_turno(:'up', :'med', :'up_mod', '2029-10-02', :'p_carlos') \gset x_
+select prueba.error(format('select public.asignar_turno(%L, %L, %L, %L, %L)', :'up', :'med', :'up_mod', '2029-10-02', :'p_bea'),
+  'RG003', 'el módulo no hace falta pero tiene tope: un segundo ese día pide motivo');
+reset role;
+
+-- El descanso depende de la guardia: 24 h tras la de entre semana y 36 h tras la de fin de semana.
+select prueba.error(format('insert into public.reglas (entidad_id, clave, nodo_id, estamento_id, valores, dureza) values (%L, %L, %L, %L, %L, %L)',
+    :'entidad', 'descanso_tras_turno', :'up', :'med', '{"minutos": 1440}', 'relativa'),
+  'necesita el tipo de turno', 'el descanso tras un turno dice tras cuál');
+select prueba.error(format('insert into public.reglas (entidad_id, clave, nodo_id, estamento_id, valores, dureza) values (%L, %L, %L, %L, %L, %L)',
+    :'entidad', 'maximo_al_mes', :'up', :'med', jsonb_build_object('tipo_turno_id', :'up_mod', 'veces', 0), 'relativa'),
+  'entero positivo', 'y el máximo al mes es un número de veces');
+insert into public.reglas (entidad_id, clave, nodo_id, estamento_id, valores, dureza) values
+  (:'entidad', 'descanso_tras_turno', :'up', :'med', jsonb_build_object('tipo_turno_id', :'up_g', 'minutos', 1440, 'valorado', true), 'relativa'),
+  (:'entidad', 'descanso_tras_turno', :'up', :'med', jsonb_build_object('tipo_turno_id', :'up_gf', 'minutos', 2160, 'valorado', true), 'relativa'),
+  (:'entidad', 'maximo_al_mes', :'up', :'med', jsonb_build_object('tipo_turno_id', :'up_mod', 'veces', 1), 'relativa');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_g', :'p_bea', timestamp '2029-10-01 15:00' at time zone 'Europe/Madrid', timestamp '2029-10-02 08:00' at time zone 'Europe/Madrid');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_m', :'p_bea', timestamp '2029-10-02 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-02 15:00' at time zone 'Europe/Madrid')
+  returning id as k_m_bea2 \gset
+select prueba.ok(exists (select 1 from public._evaluar(array[:'k_m_bea2'::uuid]) e where e.clave = 'descanso_tras_turno' and e.minutos_faltantes = 1440),
+  'la mañana que sigue a la guardia de entre semana no: le faltan 24 h de descanso');
+delete from public.turnos where id = :'k_m_bea2';
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_m', :'p_bea', timestamp '2029-10-03 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-03 15:00' at time zone 'Europe/Madrid')
+  returning id as k_m_bea3 \gset
+select prueba.ok(not exists (select 1 from public._evaluar(array[:'k_m_bea3'::uuid]) e where e.clave like 'descanso%'),
+  'la del día después del saliente sí: el descanso de 24 h termina a las 8');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_gf', :'p_bea', timestamp '2029-10-06 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-07 08:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'up', :'med', :'up_m', :'p_bea', timestamp '2029-10-09 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-09 15:00' at time zone 'Europe/Madrid');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_m', :'p_bea', timestamp '2029-10-08 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-08 15:00' at time zone 'Europe/Madrid')
+  returning id as k_m_bea8 \gset
+select prueba.ok(exists (select 1 from public._evaluar(array[:'k_m_bea8'::uuid]) e where e.clave = 'descanso_tras_turno' and e.minutos_faltantes = 720),
+  'tras la guardia del sábado, el lunes tampoco: el descanso es de 36 h');
+select prueba.ok(not exists (select 1 from public._evaluar(array[:'k_m_bea8'::uuid]) e where e.clave = 'descanso_tras_turno' and e.turno_id <> :'k_m_bea8'::uuid),
+  'y el martes ya sí');
+delete from public.turnos where id = :'k_m_bea8';
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_mod', :'p_carlos', timestamp '2029-10-09 15:00' at time zone 'Europe/Madrid', timestamp '2029-10-09 19:00' at time zone 'Europe/Madrid')
+  returning id as k_mod2 \gset
+select prueba.ok(exists (select 1 from public._evaluar(array[:'k_mod2'::uuid]) e where e.clave = 'maximo_al_mes' and e.detalle like '%2 MOD%'),
+  'un segundo módulo en el mes pasa del máximo de uno');
+select prueba.ok((select count(*) from public._evaluar(array(
+                    select t.id from public.turnos t where t.tipo_turno_id = :'up_mod' and t.persona_id = :'p_carlos')) e
+                  where e.clave = 'maximo_al_mes') = 1,
+  'y al revisar los dos a la vez, como al publicar, sale un solo incumplimiento: el del último');
+
+-- Carlos: mañana y guardia el miércoles 3, mañana el viernes 5, guardia el domingo 7 y mañana el
+-- miércoles 10. El jueves 4 y el lunes 8 y martes 9 son su descanso, que cuenta como trabajado.
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_m', :'p_carlos', timestamp '2029-10-03 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-03 15:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'up', :'med', :'up_g', :'p_carlos', timestamp '2029-10-03 15:00' at time zone 'Europe/Madrid', timestamp '2029-10-04 08:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'up', :'med', :'up_m', :'p_carlos', timestamp '2029-10-05 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-05 15:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'up', :'med', :'up_gf', :'p_carlos', timestamp '2029-10-07 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-08 08:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'up', :'med', :'up_m', :'p_carlos', timestamp '2029-10-10 08:00' at time zone 'Europe/Madrid', timestamp '2029-10-10 15:00' at time zone 'Europe/Madrid');
+
+-- La reducción de jornada de Ana: 20 % en octubre, un día pedido y una semana de vacaciones.
+insert into public.reducciones (entidad_id, persona_id, porcentaje, desde, hasta) values (:'entidad', :'p_ana', 20, '2029-10-01', '2029-10-31');
+select prueba.error(format('insert into public.reducciones (entidad_id, persona_id, porcentaje, desde, hasta) values (%L, %L, 10, %L, %L)',
+    :'entidad', :'p_ana', '2029-10-15', '2029-12-31'),
+  '23P01', 'una persona no tiene dos reducciones a la vez');
+insert into public.ausencias (entidad_id, persona_id, tipo, inicio, fin, estado) values
+  (:'entidad', :'p_ana', 'vacaciones', timestamp '2029-10-22 00:00' at time zone 'Europe/Madrid', timestamp '2029-10-27 00:00' at time zone 'Europe/Madrid', 'aprobada');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
+select public.pedir_ausencia(:'entidad', 'reduccion', timestamp '2029-10-15 00:00' at time zone 'Europe/Madrid', timestamp '2029-10-16 00:00' at time zone 'Europe/Madrid') as k_rj \gset
+select prueba.ok((select estado from public.ausencias where id = :'k_rj') = 'solicitada', 'un día de reducción espera al jefe, como las vacaciones');
+-- Ana cambia su reducción de 2030: el año al 30 %, marzo al 50 % y después nada de mediados de
+-- febrero a mediados de abril. Lo que se cruza se recorta o se parte.
+select public.definir_reduccion(:'p_ana', 30, '2030-01-01', '2030-12-31') \gset x_
+select public.definir_reduccion(:'p_ana', 50, '2030-03-01', '2030-03-31') \gset x_
+select prueba.ok((select string_agg(desde || '/' || hasta || ' ' || porcentaje, ', ' order by desde)
+                  from public.reducciones where persona_id = :'p_ana' and desde >= '2030-01-01')
+                 = '2030-01-01/2030-02-28 30.00, 2030-03-01/2030-03-31 50.00, 2030-04-01/2030-12-31 30.00',
+  'una reducción de un mes dentro de la del año la parte en dos');
+select public.definir_reduccion(:'p_ana', 0, '2030-02-15', '2030-04-15') \gset x_
+select prueba.ok((select string_agg(desde || '/' || hasta || ' ' || porcentaje, ', ' order by desde)
+                  from public.reducciones where persona_id = :'p_ana' and desde >= '2030-01-01')
+                 = '2030-01-01/2030-02-14 30.00, 2030-04-16/2030-12-31 30.00',
+  'con 0 % quedan esas fechas sin reducción y se recortan las de los lados');
+select prueba.error(format('select public.definir_reduccion(%L, 100, %L, %L)', :'p_ana', '2030-05-01', '2030-05-31'),
+  'va de 0 a 99', 'la reducción no llega al 100 %');
+select prueba.error(format('select public.definir_reduccion(%L, 20, %L, %L)', :'p_ana', '2030-05-31', '2030-05-01'),
+  'no puede ser anterior', 'ni tiene un periodo al revés');
+select set_config('request.jwt.claims', json_build_object('sub', :'u_carlos')::text, false) \gset x_
+insert into public.peticiones (entidad_id, persona_id, nodo_id, estamento_id, ejercicio, periodo, guardias_min, guardias_max)
+  values (:'entidad', :'p_carlos', :'up', :'med', 2029, 10, 0, 1);
+select prueba.error(format('select public.definir_reduccion(%L, 10, %L, %L)', :'p_ana', '2030-05-01', '2030-05-31'),
+  '42501', 'la reducción de otro no la cambia un compañero');
+select prueba.ok((select guardias_max from public.peticiones where persona_id = :'p_carlos') = 1, 'cada uno pide su mínimo y su máximo de guardias del mes');
+select prueba.error(format('insert into public.peticiones (entidad_id, persona_id, nodo_id, estamento_id, ejercicio, periodo, guardias_min, guardias_max) values (%L, %L, %L, %L, 2029, 10, 1, 2)',
+    :'entidad', :'p_bea', :'up', :'med'),
+  '42501', 'pero no por otro');
+select prueba.error(format('update public.peticiones set guardias_min = 3 where persona_id = %L', :'p_carlos'),
+  '23514', 'y el mínimo no pasa del máximo');
+select prueba.error(format('select * from public.cuenta_mes(%L, %L, 2029, 10)', :'up', :'med'),
+  'No tienes permiso', 'la cuenta del mes es para quien gestiona la unidad');
+select prueba.error(format('select public.datos_sugerencia(%L, %L, 2029, 10)', :'up', :'med'),
+  'No tienes permiso', 'y el generador también');
+select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
+insert into public.peticiones (entidad_id, persona_id, nodo_id, estamento_id, ejercicio, periodo, guardias_min, guardias_max)
+  values (:'entidad', :'p_bea', :'up', :'med', 2029, 10, 1, 2);
+select public.definir_reduccion(:'p_ana', 20, '2030-01-01', '2030-12-31') \gset x_
+select prueba.ok((select count(*) = 1 and min(porcentaje) = 20 from public.reducciones where persona_id = :'p_ana' and desde >= '2030-01-01'),
+  'el jefe sí la cambia, y una del año entero sustituye a las que había');
+select public.definir_reduccion(:'p_ana', 0, '2030-01-01', '2030-12-31') \gset x_
+select prueba.ok((select string_agg(desde || '/' || hasta || ' ' || porcentaje, ', ') from public.reducciones where persona_id = :'p_ana')
+                 = '2029-10-01/2029-10-31 20.00',
+  'y la quita sin tocar la de otro año');
+select public.resolver_ausencia(:'k_rj', true) \gset x_
+select prueba.error(format('select public.asignar_turno(%L, %L, %L, %L, %L)', :'up', :'med', :'up_m', '2029-10-15', :'p_ana'),
+  'no está disponible el 15/10/2029', 'aprobado el día de reducción, ese día nadie le pone turnos');
+select prueba.ok((select (laborables, minutos_jornada, trabajados, valorados, reduccion, ausencias, sin_justificar)
+                    = (23, 9660, 4, 3, 0, 0, 16)
+                  from public.cuenta_mes(:'up', :'med', 2029, 10) where persona_id = :'p_carlos'),
+  'Carlos: cuatro mañanas y tres días de descanso tras sus guardias que cuentan como trabajados');
+select prueba.ok((select (guardias, guardias_min, guardias_max, minutos_guardia, otros, minutos_otros) = (2, 0, 1, 2580, 2, 480)
+                  from public.cuenta_mes(:'up', :'med', 2029, 10) where persona_id = :'p_carlos'),
+  'sus dos guardias, con la hora de pase, frente a lo que pidió, y sus módulos aparte');
+select prueba.ok((select (trabajados, valorados, sin_justificar, guardias, guardias_min, guardias_max) = (3, 2, 18, 2, 1, 2)
+                  from public.cuenta_mes(:'up', :'med', 2029, 10) where persona_id = :'p_bea'),
+  'Bea: el saliente de su guardia del lunes y el lunes tras la del sábado cuentan como trabajados');
+select prueba.ok((select (trabajados, reduccion, ausencias, sin_justificar, reduccion_porcentaje, reduccion_bolsa_mes, reduccion_bolsa, reduccion_usada)
+                    = (1, 1, 5, 16, 20.00, 1932, 1932, 420)
+                  from public.cuenta_mes(:'up', :'med', 2029, 10) where persona_id = :'p_ana'),
+  'Ana: su bolsa de reducción es el 20 % de las mañanas del mes y gastó un día');
+select prueba.ok((select string_agg(p.nombre || ' ' || r.guardias || '/' || r.viernes || r.sabados || r.domingos || r.festivos, ', '
+                                    order by p.nombre)
+                  from public.reparto_guardias(:'up', :'med', '2029-01-01', '2029-12-31') r
+                  join public.personas p on p.id = r.persona_id) = 'Bea 2/0100, Carlos 2/0010',
+  'el reparto del año cuenta las guardias de viernes, sábado, domingo y festivo de cada uno');
+select public.datos_sugerencia(:'up', :'med', 2029, 10) as k_datos \gset
+select prueba.ok(jsonb_array_length(:'k_datos'::jsonb -> 'dias') = 31
+    and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'puestos') p where p ->> 'tipo_turno_id' = :'up_g') = 23
+    and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'puestos') p where p ->> 'tipo_turno_id' = :'up_gf') = 8
+    and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'personas') p where (p ->> 'guardias_max') is not null) = 2
+    and jsonb_array_length(:'k_datos'::jsonb -> 'reglas') = 3,
+  'el generador recibe el mes: 23 guardias entre semana, 8 de fin de semana, lo que pidió cada uno y las reglas');
+select public.aplicar_sugerencia(:'up', :'med', 2029, 10, jsonb_build_array(
+  jsonb_build_object('persona_id', :'p_bea', 'tipo_turno_id', :'up_g', 'fecha', '2029-10-16'))) as k_ap \gset
+select prueba.ok((:'k_ap'::jsonb ->> 'turnos')::integer = 1
+    and (select count(*) from public.turnos where origen = 'generador' and persona_id = :'p_bea' and tipo_turno_id = :'up_g' and estado = 'borrador') = 1,
+  'la propuesta del generador entra en borrador');
+select prueba.ok((:'k_ap'::jsonb ->> 'sin_cubrir')::integer > 0, 'y lo que nadie cubre queda sin cubrir, para asignarlo con un clic');
+select public.aplicar_sugerencia(:'up', :'med', 2029, 10, '[]') \gset x_
+select prueba.ok((select count(*) from public.turnos where nodo_id = :'up' and origen = 'generador' and persona_id is not null) = 0
+    and (select count(*) from public.turnos where nodo_id = :'up' and origen <> 'generador' and persona_id = :'p_carlos') = 8,
+  'generar otra vez quita la propuesta anterior y no toca lo puesto a mano');
+select prueba.error(format('select public.aplicar_sugerencia(%L, %L, 2029, 10, %L)', :'up', :'med',
+    jsonb_build_array(jsonb_build_object('persona_id', :'p_bea', 'tipo_turno_id', :'up_g', 'fecha', '2029-11-02'))),
+  'fuera del mes', 'una propuesta no se sale de su mes');
+reset role;
+
 \echo '== 14. Lo personal es personal'
 select set_config('request.jwt.claims', json_build_object('sub', :'u_ana')::text, false) \gset x_
 insert into public.turnos_externos (lugar, inicio, fin, importe, moneda) values ('Otro hospital', now() + interval '20 days', now() + interval '20 days 24 hours', 120000, 'EUR');

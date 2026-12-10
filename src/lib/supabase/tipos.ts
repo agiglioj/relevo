@@ -505,6 +505,7 @@ export type Database = {
           nodo_id: string
           reemplaza_tipo_id: string | null
           requeridas: number
+          sin_tope: boolean
           tipo_turno_id: string
           tope: number | null
           updated_at: string
@@ -521,6 +522,7 @@ export type Database = {
           nodo_id: string
           reemplaza_tipo_id?: string | null
           requeridas: number
+          sin_tope?: boolean
           tipo_turno_id: string
           tope?: number | null
           updated_at?: string
@@ -536,6 +538,7 @@ export type Database = {
           nodo_id?: string
           reemplaza_tipo_id?: string | null
           requeridas?: number
+          sin_tope?: boolean
           tipo_turno_id?: string
           tope?: number | null
           updated_at?: string
@@ -1781,6 +1784,130 @@ export type Database = {
           },
         ]
       }
+      peticiones: {
+        Row: {
+          created_at: string
+          ejercicio: number
+          entidad_id: string
+          estamento_id: string
+          guardias_max: number
+          guardias_min: number
+          id: string
+          nodo_id: string
+          nota: string | null
+          periodo: number
+          persona_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ejercicio: number
+          entidad_id: string
+          estamento_id: string
+          guardias_max: number
+          guardias_min: number
+          id?: string
+          nodo_id: string
+          nota?: string | null
+          periodo: number
+          persona_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          ejercicio?: number
+          entidad_id?: string
+          estamento_id?: string
+          guardias_max?: number
+          guardias_min?: number
+          id?: string
+          nodo_id?: string
+          nota?: string | null
+          periodo?: number
+          persona_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "peticiones_entidad_id_fkey"
+            columns: ["entidad_id"]
+            isOneToOne: false
+            referencedRelation: "entidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "peticiones_estamento_id_entidad_id_fkey"
+            columns: ["estamento_id", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "estamentos"
+            referencedColumns: ["id", "entidad_id"]
+          },
+          {
+            foreignKeyName: "peticiones_nodo_id_entidad_id_fkey"
+            columns: ["nodo_id", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "nodos"
+            referencedColumns: ["id", "entidad_id"]
+          },
+          {
+            foreignKeyName: "peticiones_persona_id_entidad_id_fkey"
+            columns: ["persona_id", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id", "entidad_id"]
+          },
+        ]
+      }
+      reducciones: {
+        Row: {
+          created_at: string
+          desde: string
+          entidad_id: string
+          hasta: string
+          id: string
+          persona_id: string
+          porcentaje: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          desde: string
+          entidad_id: string
+          hasta: string
+          id?: string
+          persona_id: string
+          porcentaje: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          desde?: string
+          entidad_id?: string
+          hasta?: string
+          id?: string
+          persona_id?: string
+          porcentaje?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reducciones_entidad_id_fkey"
+            columns: ["entidad_id"]
+            isOneToOne: false
+            referencedRelation: "entidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reducciones_persona_id_entidad_id_fkey"
+            columns: ["persona_id", "entidad_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id", "entidad_id"]
+          },
+        ]
+      }
       reglas: {
         Row: {
           activa: boolean
@@ -2229,6 +2356,7 @@ export type Database = {
           cuenta_en_jornada: boolean
           entidad_id: string
           estamento_id: string | null
+          guardia: boolean
           id: string
           inicio_local: string
           minutos: number
@@ -2236,6 +2364,7 @@ export type Database = {
           nocturno: boolean
           nodo_id: string
           nombre: string
+          ordinario: boolean
           sigla: string
           updated_at: string
         }
@@ -2247,6 +2376,7 @@ export type Database = {
           cuenta_en_jornada?: boolean
           entidad_id: string
           estamento_id?: string | null
+          guardia?: boolean
           id?: string
           inicio_local: string
           minutos: number
@@ -2254,6 +2384,7 @@ export type Database = {
           nocturno?: boolean
           nodo_id: string
           nombre: string
+          ordinario?: boolean
           sigla: string
           updated_at?: string
         }
@@ -2264,6 +2395,7 @@ export type Database = {
           cuenta_en_jornada?: boolean
           entidad_id?: string
           estamento_id?: string | null
+          guardia?: boolean
           id?: string
           inicio_local?: string
           minutos?: number
@@ -2271,6 +2403,7 @@ export type Database = {
           nocturno?: boolean
           nodo_id?: string
           nombre?: string
+          ordinario?: boolean
           sigla?: string
           updated_at?: string
         }
@@ -2880,6 +3013,16 @@ export type Database = {
         }[]
       }
       anonimizar_persona: { Args: { p_persona: string }; Returns: undefined }
+      aplicar_sugerencia: {
+        Args: {
+          p_ejercicio: number
+          p_estamento: string
+          p_nodo: string
+          p_periodo: number
+          p_turnos: Json
+        }
+        Returns: Json
+      }
       apuntarse: { Args: { p_oferta: string }; Returns: string }
       asignar_oferta: {
         Args: {
@@ -2975,6 +3118,46 @@ export type Database = {
         }
         Returns: string
       }
+      cuenta_mes: {
+        Args: {
+          p_ejercicio: number
+          p_estamento: string
+          p_nodo: string
+          p_periodo: number
+        }
+        Returns: {
+          ausencias: number
+          guardias: number
+          guardias_max: number
+          guardias_min: number
+          laborables: number
+          minutos_guardia: number
+          minutos_jornada: number
+          minutos_otros: number
+          nombre: string
+          otros: number
+          persona_id: string
+          reduccion: number
+          reduccion_bolsa: number
+          reduccion_bolsa_mes: number
+          reduccion_desde: string
+          reduccion_hasta: string
+          reduccion_porcentaje: number
+          reduccion_usada: number
+          sin_justificar: number
+          trabajados: number
+          valorados: number
+        }[]
+      }
+      datos_sugerencia: {
+        Args: {
+          p_ejercicio: number
+          p_estamento: string
+          p_nodo: string
+          p_periodo: number
+        }
+        Returns: Json
+      }
       definir_cobertura: {
         Args: {
           p_desde?: string
@@ -2983,6 +3166,15 @@ export type Database = {
           p_nodo: string
         }
         Returns: number
+      }
+      definir_reduccion: {
+        Args: {
+          p_desde: string
+          p_hasta: string
+          p_persona: string
+          p_porcentaje: number
+        }
+        Returns: undefined
       }
       domingo_de_pascua: { Args: { p_anio: number }; Returns: string }
       eliminar_propuesta: {
@@ -3225,6 +3417,22 @@ export type Database = {
           p_tipo: string
         }
         Returns: string[]
+      }
+      reparto_guardias: {
+        Args: {
+          p_desde: string
+          p_estamento: string
+          p_hasta: string
+          p_nodo: string
+        }
+        Returns: {
+          domingos: number
+          festivos: number
+          guardias: number
+          persona_id: string
+          sabados: number
+          viernes: number
+        }[]
       }
       resolver_ausencia: {
         Args: { p_aprueba: boolean; p_ausencia: string }

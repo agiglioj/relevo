@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/componentes/Badge';
 import { EtiquetaTurno } from '@/componentes/EtiquetaTurno';
 import { TextField } from '@/componentes/Field';
+import { AnadirTurno, type TipoParaAnadir } from './AnadirTurno';
 import type { TurnoCambio } from './HojaTurno';
 import s from '../app.module.css';
 
@@ -17,14 +18,22 @@ export function CambiosDirectos({
   diaInicial,
   desde,
   hasta,
+  tipos,
+  nodo,
+  estamento,
   onAbrir,
+  onHecho,
 }: {
   turnos: TurnoCambio[];
   personas: Array<{ id: string; nombre: string }>;
   diaInicial: string;
   desde: string;
   hasta: string;
+  tipos: TipoParaAnadir[];
+  nodo: string;
+  estamento: string;
   onAbrir: (t: TurnoCambio) => void;
+  onHecho: (mensaje: string) => void;
 }) {
   const [dia, setDia] = useState(diaInicial);
   const nombre = (id: string | null) => (id ? (personas.find((p) => p.id === id)?.nombre ?? 'Alguien') : 'Sin cubrir');
@@ -37,7 +46,7 @@ export function CambiosDirectos({
       </h2>
       <p className={s.suave}>
         Toca un turno en el calendario o búscalo aquí por día: das un turno a otra persona, lo permutas, lo repartes por tramos, lo cambias de día, lo liberas o lo
-        quitas. Quien cambia recibe el aviso.
+        quitas. Quien cambia recibe el aviso. También puedes añadir un turno que no está en la cobertura del día, como un módulo de tarde.
       </p>
       <TextField label="Día" type="date" min={desde} max={hasta} value={dia} onChange={(e) => setDia(e.target.value)} />
       {delDia.length ? (
@@ -70,6 +79,7 @@ export function CambiosDirectos({
       ) : (
         <p className={s.suave}>No hay turnos ese día.</p>
       )}
+      <AnadirTurno key={dia} dia={dia} tipos={tipos} personas={personas} nodo={nodo} estamento={estamento} onHecho={onHecho} />
     </section>
   );
 }

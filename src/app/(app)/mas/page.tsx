@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarHeart, CalendarOff, CalendarPlus, ChevronRight, FileUp, Hand, IdCard, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
-import { exigirUnidad } from '@/lib/datos';
+import { Calculator, CalendarHeart, CalendarOff, CalendarPlus, CalendarRange, ChevronRight, FileUp, Hand, IdCard, LogOut, Palette, Repeat, Scale, Users } from 'lucide-react';
+import { exigirUnidad, leerTipos } from '@/lib/datos';
+import { clienteServidor } from '@/lib/supabase/servidor';
 import s from '../app.module.css';
 import { Barra } from '../Barra';
 
@@ -10,6 +11,10 @@ export const metadata: Metadata = { title: 'Más · Relevo' };
 export default async function Mas() {
   const ctx = await exigirUnidad();
   const p = ctx.persona;
+  // Una unidad que reparte las guardias según lo que pide cada uno, y lleva la jornada por días.
+  const tipos = await leerTipos(await clienteServidor(), ctx.unidad);
+  const pideGuardias = tipos.some((t) => t.guardia && t.activo);
+  const llevaCuenta = tipos.some((t) => t.ordinario && t.activo);
   return (
     <>
       <Barra title="Más" />
@@ -35,6 +40,18 @@ export default async function Mas() {
                 </span>
                 <ChevronRight aria-hidden="true" />
               </a>
+            </li>
+          ) : null}
+          {pideGuardias ? (
+            <li>
+              <Link className={s.menuItem} href="/guardias">
+                <CalendarRange aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Guardias del mes</span>
+                  <span>{ctx.gestiona ? 'Cuántas guardias pide cada uno, y la reducción de jornada' : 'Cuántas guardias pides cada mes, y tu reducción de jornada'}</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
             </li>
           ) : null}
           <li>
@@ -84,6 +101,18 @@ export default async function Mas() {
                 <span className={s.menuTexto}>
                   <span>Equipo y horas</span>
                   <span>La ficha de cada persona: jornada, horas del año, apuntes y pagos</span>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </li>
+          ) : null}
+          {ctx.gestiona && llevaCuenta ? (
+            <li>
+              <Link className={s.menuItem} href="/cuenta">
+                <Calculator aria-hidden="true" />
+                <span className={s.menuTexto}>
+                  <span>Cuenta del mes</span>
+                  <span>Mañanas, descansos, reducción y guardias de cada uno, y el reparto del año</span>
                 </span>
                 <ChevronRight aria-hidden="true" />
               </Link>

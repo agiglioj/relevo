@@ -15,6 +15,10 @@ export interface FilaTipo {
   activo: boolean;
   /** Minutos del pase de guardia que se pagan a quien cierra el turno. */
   minutos_pase: number;
+  /** Se reparte según lo que pide cada uno (la guardia de un hospital público). */
+  guardia: boolean;
+  /** La jornada ordinaria de la unidad (la mañana de un hospital público). */
+  ordinario: boolean;
 }
 
 export interface FilaTurno {
@@ -38,7 +42,7 @@ export interface FilaPersona {
 }
 
 export const COLUMNAS_TURNO = 'id,tipo_turno_id,persona_id,persona_publicada_id,inicio,fin,estado,origen,turno_origen_id,updated_at';
-export const COLUMNAS_TIPO = 'id,sigla,nombre,inicio_local,minutos,color,activo,minutos_pase';
+export const COLUMNAS_TIPO = 'id,sigla,nombre,inicio_local,minutos,color,activo,minutos_pase,guardia,ordinario';
 
 /** Los tipos de turno como los pinta Relevo, del más largo al más corto (la guardia primero). */
 export function tiposCalendario(tipos: FilaTipo[]): TipoCalendario[] {

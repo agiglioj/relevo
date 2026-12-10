@@ -32,8 +32,8 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
     }));
   // Para los cambios directos: los turnos del mes con sus tramos y quién puede hacerlos.
   let cambios: DatosCambios | null = null;
-  if (ctx.gestiona) {
-    const sb = await clienteServidor();
+  const sb = ctx.gestiona ? await clienteServidor() : null;
+  if (sb) {
     const { data: contratos } = await sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId);
     const ids = new Set((contratos ?? []).map((k) => k.persona_id as string));
     const tipoDe = new Map(datos.tipos.map((t) => [t.tipo, t]));
@@ -46,6 +46,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
       desde: p,
       hasta: f,
       ahora: Date.now(),
+      tipos: datos.tipos.map((t) => ({ id: t.tipo, sigla: t.sigla, nombre: t.nombre, horario: `${t.inicio}–${t.fin}` })),
       personas: datos.personas
         .filter((x) => ids.has(x.id) && x.activo)
         .map((x) => ({ id: x.id, nombre: nombreCompleto(x) }))
@@ -82,6 +83,25 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
     ctx.gestiona && datos.estado.tipo !== 'validado' && f >= hoyMes
       ? { desde: hoyMes > p ? hoyMes : p, hayTurnos: datos.logicos.some((t) => t.fecha >= hoyMes && t.fecha >= p && t.fecha <= f) }
       : null;
+  // En una unidad que reparte guardias según lo que pide cada uno, lo pedido frente a lo que hace falta.
+  const guardias = new Set(datos.filasTipo.filter((t) => t.guardia && t.activo).map((t) => t.id));
+  let sugerir: { empezado: boolean; piden: number; min: number; max: number; hacenFalta: number } | null = null;
+  if (sb && propuesta && guardias.size) {
+    const { data: pedidas } = await sb
+      .from('peticiones')
+      .select('guardias_min,guardias_max')
+      .eq('nodo_id', u.nodoId)
+      .eq('estamento_id', u.estamentoId)
+      .eq('ejercicio', anio)
+      .eq('periodo', mes);
+    sugerir = {
+      empezado: p <= hoyMes,
+      piden: (pedidas ?? []).length,
+      min: (pedidas ?? []).reduce((n, x) => n + x.guardias_min, 0),
+      max: (pedidas ?? []).reduce((n, x) => n + x.guardias_max, 0),
+      hacenFalta: datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && guardias.has(c.tipo_turno_id)).reduce((n, c) => n + (c.requeridas ?? 0), 0),
+    };
+  }
   const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
   return (
     <>
@@ -115,6 +135,7 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
             avisos={avisos}
             festivosSinRevisar={festivosSinRevisar}
             propuesta={propuesta}
+            sugerir={sugerir}
           />
         ) : null}
         <PanelCuadrante

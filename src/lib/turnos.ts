@@ -19,7 +19,7 @@ export const NOMBRE_COLOR: Record<ColorTurno, string> = {
 export type EstadoTurno = 'borrador' | 'publicado' | 'realizado' | 'fraccionado' | 'anulado';
 export type TipoSolicitud = 'permuta' | 'traspaso' | 'fraccionamiento' | 'horas';
 export type EstadoSolicitud = 'pendiente_colega' | 'pendiente_jefe' | 'aprobada' | 'rechazada' | 'cancelada' | 'caducada';
-export type TipoAusencia = 'vacaciones' | 'permiso' | 'curso_congreso' | 'otro' | 'no_disponible';
+export type TipoAusencia = 'vacaciones' | 'permiso' | 'curso_congreso' | 'otro' | 'no_disponible' | 'reduccion';
 
 export const NOMBRE_SOLICITUD: Record<TipoSolicitud, string> = {
   permuta: 'Permuta',
@@ -34,6 +34,7 @@ export const NOMBRE_AUSENCIA: Record<TipoAusencia, string> = {
   curso_congreso: 'Curso o congreso',
   otro: 'Otro motivo',
   no_disponible: 'No disponible',
+  reduccion: 'Reducción de jornada',
 };
 
 /** Un turno tal como lo pinta una etiqueta, una fila o una tarjeta. */

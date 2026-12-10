@@ -35,6 +35,12 @@ export const COMO_AUSENCIA: Record<TipoAusencia, { etiqueta: string; ayuda: stri
     turnos: (uno) => (uno ? 'Si te lo aprueban, queda por cubrir.' : 'Si te lo aprueban, quedan por cubrir.'),
     directa: false,
   },
+  reduccion: {
+    etiqueta: 'Día de reducción de jornada',
+    ayuda: 'Lo aprueba tu jefe y gasta de tu bolsa de reducción las horas de mañana de ese día. Aprobado, ese día nadie te puede poner turnos.',
+    turnos: (uno) => (uno ? 'Si te lo aprueban, queda por cubrir.' : 'Si te lo aprueban, quedan por cubrir.'),
+    directa: false,
+  },
 };
 
 export interface TurnoEnFechas {

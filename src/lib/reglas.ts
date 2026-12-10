@@ -1,8 +1,11 @@
 // Las reglas que el motor sabe evaluar y cómo se leen: el descanso mínimo entre bloques de trabajo
-// y el máximo de trabajo continuo, en minutos, y la compañía que necesita una persona en un tipo de
-// turno.
+// y el máximo de trabajo continuo, en minutos; la compañía que necesita una persona en un tipo de
+// turno; el descanso después de un tipo de turno (la guardia de un hospital público) y cuántas
+// veces al mes se puede hacer un tipo de turno.
 
-export type ClaveRegla = 'descanso_entre_turnos' | 'trabajo_continuo' | 'acompanado';
+export type ClaveRegla = 'descanso_entre_turnos' | 'trabajo_continuo' | 'acompanado' | 'descanso_tras_turno' | 'maximo_al_mes';
+/** Qué lleva cada regla: horas; una persona y un turno; un turno y horas; un turno y cuántas veces. */
+export type FormaRegla = 'horas' | 'compania' | 'tras_turno' | 'al_mes';
 export type Dureza = 'absoluta' | 'relativa' | 'preferencia';
 
 export interface FilaRegla {
@@ -11,7 +14,7 @@ export interface FilaRegla {
   nodo_id: string;
   estamento_id: string | null;
   persona_id: string | null;
-  valores: { minutos?: number; tipo_turno_id?: string };
+  valores: { minutos?: number; tipo_turno_id?: string; veces?: number; valorado?: boolean };
   dureza: Dureza;
   compensable: boolean;
   fuente: string | null;
@@ -22,21 +25,35 @@ export interface FilaRegla {
 
 export const COLUMNAS_REGLA = 'id,clave,nodo_id,estamento_id,persona_id,valores,dureza,compensable,fuente,vigente_desde,vigente_hasta,activa';
 
-/** Las de horas llevan el rótulo del campo y un ejemplo; la de compañía, una persona y un turno. */
-export const REGLA: Record<ClaveRegla, { nombre: string; ayuda: string; horas?: { valor: string; ejemplo: number } }> = {
+/** Las que llevan horas, el rótulo del campo y un ejemplo. */
+export const REGLA: Record<ClaveRegla, { nombre: string; ayuda: string; forma: FormaRegla; horas?: { valor: string; ejemplo: number } }> = {
   descanso_entre_turnos: {
     nombre: 'Descanso mínimo entre turnos',
     ayuda: 'Lo que tiene que quedar libre entre el fin de un bloque de trabajo y el siguiente. Los turnos pegados cuentan como un solo bloque.',
+    forma: 'horas',
     horas: { valor: 'Horas de descanso', ejemplo: 12 },
   },
   trabajo_continuo: {
     nombre: 'Máximo de trabajo continuo',
     ayuda: 'Lo más largo que puede ser un bloque de trabajo sin pausa: un turno solo o varios pegados.',
+    forma: 'horas',
     horas: { valor: 'Horas seguidas como máximo', ejemplo: 24 },
   },
   acompanado: {
     nombre: 'Necesita compañía en el turno',
     ayuda: 'Esa persona no hace el turno sin nadie más: los días que lo tiene, el cuadrante pide una segunda persona, que ocupa el lugar que diga la guardia doble.',
+    forma: 'compania',
+  },
+  descanso_tras_turno: {
+    nombre: 'Descanso después de un turno',
+    ayuda: 'Lo que tiene que quedar libre después de ese turno, aunque lo siguiente vaya pegado: en un hospital público, 24 h tras la guardia de entre semana y 36 h tras la de fin de semana.',
+    forma: 'tras_turno',
+    horas: { valor: 'Horas de descanso después', ejemplo: 24 },
+  },
+  maximo_al_mes: {
+    nombre: 'Máximo de un turno al mes',
+    ayuda: 'Cuántas veces al mes puede hacer cada persona ese turno: por ejemplo, tres módulos de tarde.',
+    forma: 'al_mes',
   },
 };
 

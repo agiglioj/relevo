@@ -2,9 +2,11 @@
 
 // Lo que hace quien gestiona en el cuadrante: generar la propuesta del mes o quitarla para
 // generarla de nuevo (hasta que se valide), publicar lo que queda en borrador (con el motivo de
-// cada persona de más, si la base lo pide), ver lo que falta o sobra y validar el mes.
+// cada persona de más, si la base lo pide), ver lo que falta o sobra y validar el mes. En una
+// unidad que reparte guardias según lo que pide cada uno, la propuesta la sugiere el generador.
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CalendarCog, Send, Trash2 } from 'lucide-react';
 import { Banner } from '@/componentes/Banner';
@@ -12,7 +14,8 @@ import { Button } from '@/componentes/Button';
 import { Dialog } from '@/componentes/Dialog';
 import { TextArea } from '@/componentes/Field';
 import { ValidarMes } from '@/componentes/Planilla';
-import { MESES } from '@/lib/fechas';
+import { claveMes, fechaCorta, MESES } from '@/lib/fechas';
+import type { RespuestaSugerencia } from '@/lib/generador';
 import { type EstadoMes } from '@/lib/planilla';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import s from '../app.module.css';
@@ -44,9 +47,12 @@ export function Gestion(p: {
   festivosSinRevisar: number;
   /** Hasta validar el mes: desde qué día se genera (hoy, si el mes ya empezó) y si hay turnos que quitar. */
   propuesta: { desde: string; hayTurnos: boolean } | null;
+  /** Si la unidad reparte guardias según lo que pide cada uno: lo pedido para el mes frente a lo que hace falta. */
+  sugerir: { empezado: boolean; piden: number; min: number; max: number; hacenFalta: number } | null;
 }) {
   const router = useRouter();
-  const [ocupado, setOcupado] = useState<'' | 'publicar' | 'validar' | 'quitar' | 'generar' | 'eliminar'>('');
+  const [ocupado, setOcupado] = useState<'' | 'publicar' | 'validar' | 'quitar' | 'generar' | 'eliminar' | 'sugerir'>('');
+  const [sugerencia, setSugerencia] = useState<RespuestaSugerencia | null>(null);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
   const [error, setError] = useState('');
   const [hecho, setHecho] = useState('');
@@ -134,10 +140,33 @@ export function Gestion(p: {
     router.refresh();
   }
 
+  async function sugerir() {
+    setOcupado('sugerir');
+    setError('');
+    setHecho('');
+    setSugerencia(null);
+    try {
+      const res = await fetch('/api/sugerencia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mes: claveMes(p.anio, p.mes) }),
+      });
+      const cuerpo = await res.json();
+      if (!res.ok) throw new Error(cuerpo.error ?? 'No se pudo sugerir la propuesta.');
+      setSugerencia(cuerpo as RespuestaSugerencia);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo sugerir la propuesta.');
+    } finally {
+      setOcupado('');
+    }
+  }
+
   async function eliminar() {
     setOcupado('eliminar');
     setError('');
     setHecho('');
+    setSugerencia(null);
     const { data, error: err } = await sb.rpc('eliminar_propuesta', { p_nodo: p.nodo, p_estamento: p.estamento, p_ejercicio: p.anio, p_periodo: p.mes });
     setOcupado('');
     setConfirmarEliminar(false);
@@ -185,7 +214,54 @@ export function Gestion(p: {
           {hecho}
         </Banner>
       ) : null}
-      {p.propuesta ? (
+      {sugerencia ? <ResultadoSugerencia r={sugerencia} mes={nombre} /> : null}
+      {p.propuesta && p.sugerir ? (
+        <div className={s.detalle}>
+          {p.sugerir.empezado ? (
+            <p className={s.suave}>
+              {nombre[0].toUpperCase() + nombre.slice(1)} ya empezó: sus guardias se cambian a mano, turno a turno.
+            </p>
+          ) : (
+            <>
+              <p className={s.suave}>
+                Propuesta de {nombre}: reparte las guardias entre quienes las pidieron, dentro de su mínimo y su máximo, con los descansos y las ausencias, y deja de mañana a los
+                demás. Hasta validar el mes, se puede eliminar y volver a sugerir.
+              </p>
+              <p className={s.texto}>
+                {p.sugerir.piden === 0 ? (
+                  <>
+                    Nadie ha pedido guardias para {nombre} todavía: cada uno lo deja en <Link href={`/guardias?mes=${claveMes(p.anio, p.mes)}`}>Guardias del mes</Link>.
+                  </>
+                ) : (
+                  <>
+                    Para {nombre} {p.sugerir.piden === 1 ? 'pide guardias 1 persona' : `piden guardias ${p.sugerir.piden} personas`}:{' '}
+                    {p.sugerir.min === p.sugerir.max ? p.sugerir.max : `entre ${p.sugerir.min} y ${p.sugerir.max}`} en total, y hacen falta {p.sugerir.hacenFalta}.
+                    {p.sugerir.max < p.sugerir.hacenFalta ? ` No alcanza: quedarán ${p.sugerir.hacenFalta - p.sugerir.max} sin cubrir.` : ''}{' '}
+                    <Link href={`/guardias?mes=${claveMes(p.anio, p.mes)}`}>Ver lo que pide cada uno</Link>.
+                  </>
+                )}
+              </p>
+            </>
+          )}
+          <div className={s.acciones}>
+            {p.sugerir.empezado ? null : (
+              <Button size="sm" icon={<CalendarCog aria-hidden="true" />} loading={ocupado === 'sugerir'} disabled={p.sugerir.piden === 0} onClick={sugerir}>
+                Sugerir distribución
+              </Button>
+            )}
+            {p.propuesta.hayTurnos ? (
+              <Button size="sm" variant="ghost" icon={<Trash2 aria-hidden="true" />} onClick={() => setConfirmarEliminar(true)}>
+                Eliminar propuesta
+              </Button>
+            ) : null}
+          </div>
+          {ocupado === 'sugerir' ? (
+            <p className={s.suave} role="status">
+              Buscando el reparto: puede tardar hasta medio minuto.
+            </p>
+          ) : null}
+        </div>
+      ) : p.propuesta ? (
         <div className={s.detalle}>
           <p className={s.suave}>
             Propuesta de {nombre}: se genera con los fijos y las secuencias, y lo que nadie cubre queda «Sin cubrir» para asignarlo con un clic. Hasta validar el mes, se puede eliminar y generar de nuevo.
@@ -318,5 +394,31 @@ export function Gestion(p: {
         <TextArea label="Motivo" hint="Queda registrado con tu nombre." rows={2} value={motivoRegla} onChange={(e) => setMotivoRegla(e.target.value)} />
       </Dialog>
     </section>
+  );
+}
+
+/** Lo que dejó el generador: cuántos turnos, y lo que no pudo cumplir. */
+function ResultadoSugerencia({ r, mes }: { r: RespuestaSugerencia; mes: string }) {
+  const avisos: string[] = [];
+  if (r.sinCubrir > 0) avisos.push(r.sinCubrir === 1 ? 'Queda 1 guardia sin cubrir: nadie más podía hacerla.' : `Quedan ${r.sinCubrir} guardias sin cubrir: nadie más podía hacerlas.`);
+  for (const b of r.bajoMinimo) avisos.push(`${b.nombre} queda con ${b.guardias} ${b.guardias === 1 ? 'guardia' : 'guardias'}, por debajo de las ${b.minimo} que pidió como mínimo.`);
+  if (r.mananaCorta.length) {
+    const minimo = r.mananaCorta[0].minimo;
+    const dias = r.mananaCorta.map((x) => `${fechaCorta(x.fecha)} (${x.hay})`).join(', ');
+    avisos.push(`Mañanas con menos de ${minimo}: ${dias}.`);
+  }
+  const titulo = `Propuesta de ${mes} en borrador: ${r.guardias} ${r.guardias === 1 ? 'guardia' : 'guardias'} y ${r.mananas} ${r.mananas === 1 ? 'mañana' : 'mañanas'}`;
+  return (
+    <Banner tone={avisos.length ? 'warning' : 'success'} title={titulo} live>
+      {avisos.length ? (
+        <ul className={s.avisosCobertura}>
+          {avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      ) : (
+        'Todas las guardias quedan cubiertas, cada uno dentro de lo que pidió y con las mañanas completas. Revísala y publícala cuando esté bien.'
+      )}
+    </Banner>
   );
 }

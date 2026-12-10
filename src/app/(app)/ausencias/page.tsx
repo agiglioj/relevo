@@ -22,7 +22,7 @@ interface FilaAusencia {
   estado: EstadoAusencia;
 }
 
-const BLOQUEA: TipoAusencia[] = ['no_disponible', 'vacaciones', 'permiso'];
+const BLOQUEA: TipoAusencia[] = ['no_disponible', 'vacaciones', 'permiso', 'reduccion'];
 
 function nTurnos(n: number): string {
   return n === 1 ? '1 turno' : `${n} turnos`;
@@ -43,6 +43,8 @@ export default async function Ausencias() {
     leerTurnos(sb, u, sumarDias(hoyU, -1), sumarDias(hoyU, 400), yo),
   ]);
   const sigla = new Map(tipos.map((t) => [t.id, t.sigla]));
+  // En una unidad con jornada ordinaria (la mañana de un hospital público) se piden días de reducción.
+  const conReduccion = tipos.some((t) => t.ordinario && t.activo);
   const enFechas = (t: FilaTurno): TurnoEnFechas => {
     const i = local(t.inicio, u.zona);
     const f = local(t.fin, u.zona);
@@ -105,7 +107,7 @@ export default async function Ausencias() {
       <Barra title="Ausencias" />
       <main className={s.contenido}>
         <p className={s.suave}>
-          Una baja, un curso o un congreso entran solos. La baja deja tus turnos por cubrir, avisa a tu jefe y, mientras dura, nadie te puede poner turnos; un curso solo avisa del cruce y el turno sigue a tu nombre. Las vacaciones y los permisos los aprueba tu jefe y, aprobados, funcionan como la baja.
+          Una baja, un curso o un congreso entran solos. La baja deja tus turnos por cubrir, avisa a tu jefe y, mientras dura, nadie te puede poner turnos; un curso solo avisa del cruce y el turno sigue a tu nombre. {conReduccion ? 'Las vacaciones, los permisos y los días de reducción de jornada' : 'Las vacaciones y los permisos'} los aprueba tu jefe y, aprobados, funcionan como la baja.
         </p>
         <NuevaAusencia
           hoy={hoyU}
@@ -114,6 +116,7 @@ export default async function Ausencias() {
           misTurnos={misTurnos}
           miembros={ctx.gestiona ? miembros.filter((m) => m.id !== yo) : undefined}
           turnosEquipo={turnosEquipo}
+          conReduccion={conReduccion}
         />
 
         {ctx.gestiona ? (

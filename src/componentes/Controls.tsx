@@ -146,6 +146,7 @@ export function Contador({
   max = 20,
   disabled,
   className,
+  que = { una: 'Una persona', varias: 'personas' },
 }: {
   /** «Guardia 24 h, lunes a viernes» */
   label: string;
@@ -155,11 +156,13 @@ export function Contador({
   max?: number;
   disabled?: boolean;
   className?: string;
+  /** Qué se cuenta, para los botones y el número: personas, si no se dice otra cosa. */
+  que?: { una: string; varias: string };
 }) {
   const fijar = (v: number) => onChange(Math.min(max, Math.max(min, v)));
   return (
     <div className={cx(s.contador, disabled && s.contadorOff, className)} role="group" aria-label={label}>
-      <button type="button" className={s.contBtn} aria-label="Una persona menos" disabled={disabled || value <= min} onClick={() => fijar(value - 1)}>
+      <button type="button" className={s.contBtn} aria-label={`${que.una} menos`} disabled={disabled || value <= min} onClick={() => fijar(value - 1)}>
         <Minus aria-hidden="true" />
       </button>
       <input
@@ -170,13 +173,13 @@ export function Contador({
         max={max}
         value={value}
         disabled={disabled}
-        aria-label={`${label}: personas`}
+        aria-label={`${label}: ${que.varias}`}
         onChange={(e) => {
           const v = Number.parseInt(e.target.value, 10);
           fijar(Number.isNaN(v) ? min : v);
         }}
       />
-      <button type="button" className={s.contBtn} aria-label="Una persona más" disabled={disabled || value >= max} onClick={() => fijar(value + 1)}>
+      <button type="button" className={s.contBtn} aria-label={`${que.una} más`} disabled={disabled || value >= max} onClick={() => fijar(value + 1)}>
         <Plus aria-hidden="true" />
       </button>
     </div>

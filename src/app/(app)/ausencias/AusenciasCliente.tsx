@@ -27,6 +27,7 @@ export function NuevaAusencia({
   misTurnos,
   miembros,
   turnosEquipo,
+  conReduccion = false,
 }: {
   hoy: string;
   zona: string;
@@ -35,6 +36,8 @@ export function NuevaAusencia({
   /** Solo para quien gestiona: a quién se le puede registrar una ausencia. */
   miembros?: Array<{ id: string; nombre: string }>;
   turnosEquipo: Record<string, TurnoEnFechas[]>;
+  /** La unidad lleva jornada ordinaria con reducción de jornada. */
+  conReduccion?: boolean;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState<'' | 'mia' | 'otra'>('');
@@ -82,6 +85,7 @@ export function NuevaAusencia({
           key={abierto}
           hoy={hoy}
           inicioDia={inicioDia}
+          conReduccion={conReduccion}
           personas={abierto === 'otra' ? miembros : undefined}
           turnos={abierto === 'otra' ? (id: string) => turnosEquipo[id] ?? [] : misTurnos}
           enviando={enviando}
