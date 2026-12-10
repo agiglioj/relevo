@@ -2324,12 +2324,14 @@ begin
       where t2.persona_id = a.persona_id and t2.inicio >= a.fin and t2.id <> a.id
       order by t2.inicio limit 1) n on true
   ),
+  -- la regla se busca donde está el turno que la pide: el descanso tras un turno, en la unidad
+  -- de ese turno (aunque el siguiente sea en otra); lo demás, en la del turno que se mide
   aplicables as (
     select h.persona_id, h.turno_id, h.implicados, h.clave, h.medida, h.previo_id,
            r.id as r_id, r.dureza as r_dureza, r.compensable as r_compensable,
            (r.valores ->> 'minutos')::integer as limite
     from hechos h
-    join public.turnos tu on tu.id = h.turno_id
+    join public.turnos tu on tu.id = coalesce(h.previo_id, h.turno_id)
     join public.nodos tn on tn.id = tu.nodo_id
     join public.reglas r on r.entidad_id = tu.entidad_id and r.activa and r.clave = h.clave
     join public.nodos rn on rn.id = r.nodo_id
@@ -2972,13 +2974,15 @@ begin
 end
 $$;
 
--- Lo que necesita el generador para proponer un mes: los días, los tipos de turno, los
--- puestos que pide la cobertura cada día con su hora de inicio y de fin, el equipo con lo
--- que cada uno pidió para el mes, las ausencias aprobadas (el generador no pone a nadie en
--- ellas, aunque un curso solo avise y el jefe pueda hacerlo a mano), los turnos que ya hay (para
--- el generador son fijos; la propuesta anterior del generador no cuenta), las reglas de
--- descanso y de máximos, y el reparto de guardias del año hasta el mes anterior. Mira tres
--- días antes y después del mes, por los descansos que cruzan de un mes a otro.
+-- Lo que necesita el generador para proponer un mes: los días, los tipos de turno (cuáles son
+-- guardia y cuál es la jornada ordinaria), los puestos que pide la cobertura cada día con su
+-- hora de inicio y de fin, el equipo con lo que cada uno pidió para el mes y los días de su
+-- contrato en la unidad, las ausencias aprobadas (el generador no pone a nadie en ellas, aunque
+-- un curso solo avise y el jefe pueda hacerlo a mano), los turnos que ya hay (para el generador
+-- son fijos; la propuesta anterior del generador no cuenta, y un puesto sin nadie que sigue en
+-- borrador lo puede ocupar la propuesta), las reglas de descanso y el reparto de guardias del
+-- año hasta el mes anterior. Mira tres días antes y después del mes, por los descansos que
+-- cruzan de un mes a otro.
 create or replace function public.datos_sugerencia(p_nodo uuid, p_estamento uuid, p_ejercicio integer, p_periodo integer)
 returns jsonb
 language plpgsql stable security definer
@@ -3005,15 +3009,8 @@ begin
     and k.vigente_desde <= v_fin and (k.vigente_hasta is null or k.vigente_hasta >= v_ini);
   return jsonb_build_object(
     'zona', v_n.zona_horaria,
-    'ejercicio', p_ejercicio,
-    'periodo', p_periodo,
-    'desde', v_ini,
-    'hasta', v_fin,
     'tipos', (
-      select coalesce(jsonb_agg(jsonb_build_object(
-               'id', tt.id, 'sigla', tt.sigla, 'inicio_local', to_char(tt.inicio_local, 'HH24:MI'),
-               'minutos', tt.minutos, 'minutos_pase', tt.minutos_pase,
-               'guardia', tt.guardia, 'ordinario', tt.ordinario, 'cuenta_en_jornada', tt.cuenta_en_jornada)
+      select coalesce(jsonb_agg(jsonb_build_object('id', tt.id, 'guardia', tt.guardia, 'ordinario', tt.ordinario)
              order by tt.inicio_local, tt.sigla), '[]')
       from public.tipos_turno tt
       join public.nodos tn on tn.id = tt.nodo_id
@@ -3039,24 +3036,30 @@ begin
     'personas', (
       select coalesce(jsonb_agg(jsonb_build_object(
                'id', p.id, 'nombre', public._nombre(p.id),
-               'guardias_min', pe.guardias_min, 'guardias_max', pe.guardias_max)
+               'guardias_min', pe.guardias_min, 'guardias_max', pe.guardias_max,
+               'contratos', (
+                 select jsonb_agg(jsonb_build_object('desde', k.vigente_desde, 'hasta', k.vigente_hasta) order by k.vigente_desde)
+                 from public.contratos k
+                 where k.persona_id = p.id and k.nodo_id = p_nodo and k.estamento_id = p_estamento
+                   and k.vigente_desde <= v_fin and (k.vigente_hasta is null or k.vigente_hasta >= v_ini)))
              order by p.apellidos, p.nombre), '[]')
       from public.personas p
       left join public.peticiones pe on pe.persona_id = p.id and pe.nodo_id = p_nodo and pe.estamento_id = p_estamento
         and pe.ejercicio = p_ejercicio and pe.periodo = p_periodo
       where p.id = any (v_equipo)),
     'ausencias', (
-      select coalesce(jsonb_agg(jsonb_build_object(
-               'persona_id', a.persona_id, 'tipo', a.tipo, 'inicio', a.inicio, 'fin', a.fin,
-               'bloquea', public._ausencia_bloquea(a.tipo)) order by a.inicio), '[]')
+      select coalesce(jsonb_agg(jsonb_build_object('persona_id', a.persona_id, 'inicio', a.inicio, 'fin', a.fin) order by a.inicio), '[]')
       from public.ausencias a
       where a.persona_id = any (v_equipo) and a.estado = 'aprobada'
         and a.inicio < v_hasta and a.fin > v_desde),
     'turnos', (
       select coalesce(jsonb_agg(jsonb_build_object(
-               'id', t.id, 'persona_id', t.persona_id, 'tipo_turno_id', t.tipo_turno_id,
-               'inicio', t.inicio, 'fin', t.fin, 'estado', t.estado,
-               'de_la_unidad', t.nodo_id = p_nodo and t.estamento_id = p_estamento) order by t.inicio), '[]')
+               'persona_id', t.persona_id, 'tipo_turno_id', t.tipo_turno_id, 'inicio', t.inicio, 'fin', t.fin,
+               'de_la_unidad', t.nodo_id = p_nodo and t.estamento_id = p_estamento,
+               -- un puesto sin nadie, en borrador, entero y sin oferta: la propuesta lo ocupa
+               'rellenable', t.persona_id is null and t.estado = 'borrador' and t.turno_origen_id is null
+                 and not exists (select 1 from public.ofertas o where o.turno_id = t.id and o.estado = 'abierta'))
+             order by t.inicio), '[]')
       from public.turnos t
       where t.estado in ('borrador', 'publicado', 'realizado')
         and t.inicio < v_hasta and t.fin > v_desde
@@ -3066,12 +3069,11 @@ begin
     'reglas', (
       select coalesce(jsonb_agg(jsonb_build_object(
                'clave', r.clave, 'persona_id', r.persona_id, 'tipo_turno_id', r.valores ->> 'tipo_turno_id',
-               'minutos', (r.valores ->> 'minutos')::integer, 'veces', (r.valores ->> 'veces')::integer,
-               'valorado', coalesce((r.valores ->> 'valorado')::boolean, false), 'dureza', r.dureza)), '[]')
+               'minutos', (r.valores ->> 'minutos')::integer)), '[]')
       from public.reglas r
       join public.nodos rn on rn.id = r.nodo_id
       where r.activa and v_n.ruta <@ rn.ruta and (r.estamento_id is null or r.estamento_id = p_estamento)
-        and r.clave in ('descanso_entre_turnos', 'descanso_tras_turno', 'trabajo_continuo', 'maximo_al_mes')
+        and r.clave in ('descanso_entre_turnos', 'descanso_tras_turno')
         and (r.vigente_desde is null or r.vigente_desde <= v_fin)
         and (r.vigente_hasta is null or r.vigente_hasta >= v_ini)),
     'reparto', (
@@ -3083,9 +3085,11 @@ $$;
 -- Guarda la propuesta del generador para un mes, en borrador: quita la anterior (los
 -- borradores del generador de ese mes, también los sin cubrir), pone los turnos que trae
 -- [{"persona_id": "...", "tipo_turno_id": "...", "fecha": "2027-02-01"}, ...] y deja un
--- turno sin cubrir por cada puesto que la cobertura pide y nadie ocupa. No toca lo
--- publicado ni lo puesto a mano, y no se guarda sobre un mes validado. Las ausencias que
--- bloquean y los turnos que se cruzan los frena la base, como siempre.
+-- turno sin cubrir por cada puesto que la cobertura pide y nadie ocupa. Un puesto sin nadie
+-- que sigue en borrador (entero y sin oferta) lo ocupa la propuesta, que lo hace suyo; uno
+-- publicado o en oferta sigue como está. No toca lo publicado ni lo puesto a mano, y no se
+-- guarda sobre un mes validado. Las ausencias que bloquean y los turnos que se cruzan los
+-- frena la base, como siempre.
 create or replace function public.aplicar_sugerencia(
   p_nodo uuid, p_estamento uuid, p_ejercicio integer, p_periodo integer, p_turnos jsonb)
 returns jsonb
@@ -3134,14 +3138,42 @@ begin
     and t.estado = 'borrador' and t.origen = 'generador' and t.turno_origen_id is null
     and not exists (select 1 from public.turnos x where x.turno_origen_id = t.id)
     and (t.inicio at time zone v_n.zona_horaria)::date between v_ini and v_fin;
-  insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
-  select v_n.entidad_id, p_nodo, p_estamento, tt.id, (f ->> 'persona_id')::uuid,
-         ((f ->> 'fecha')::date + tt.inicio_local) at time zone v_n.zona_horaria,
-         ((f ->> 'fecha')::date + tt.inicio_local + make_interval(mins => tt.minutos)) at time zone v_n.zona_horaria,
-         'borrador', 'generador'
-  from jsonb_array_elements(p_turnos) f
-  join public.tipos_turno tt on tt.id = (f ->> 'tipo_turno_id')::uuid;
-  get diagnostics v_turnos = row_count;
+  -- Cada turno propuesto ocupa, si lo hay, un puesto sin nadie de su tipo y su hora que siga en
+  -- borrador; los demás entran nuevos.
+  with propuesta as (
+    select (f ->> 'persona_id')::uuid as persona_id, tt.id as tipo_turno_id,
+           ((f ->> 'fecha')::date + tt.inicio_local) at time zone v_n.zona_horaria as inicio,
+           ((f ->> 'fecha')::date + tt.inicio_local + make_interval(mins => tt.minutos)) at time zone v_n.zona_horaria as fin
+    from jsonb_array_elements(p_turnos) f
+    join public.tipos_turno tt on tt.id = (f ->> 'tipo_turno_id')::uuid
+  ),
+  numerada as (
+    select p.*, row_number() over (partition by p.tipo_turno_id, p.inicio order by p.persona_id) as n
+    from propuesta p
+  ),
+  huecos as (
+    select t.id, t.tipo_turno_id, t.inicio, row_number() over (partition by t.tipo_turno_id, t.inicio order by t.created_at, t.id) as n
+    from public.turnos t
+    where t.nodo_id = p_nodo and t.estamento_id = p_estamento
+      and t.estado = 'borrador' and t.persona_id is null and t.turno_origen_id is null
+      and (t.inicio at time zone v_n.zona_horaria)::date between v_ini and v_fin
+      and not exists (select 1 from public.ofertas o where o.turno_id = t.id and o.estado = 'abierta')
+  ),
+  ocupados as (
+    update public.turnos t set persona_id = p.persona_id, origen = 'generador'
+    from huecos h
+    join numerada p on p.tipo_turno_id = h.tipo_turno_id and p.inicio = h.inicio and p.n = h.n
+    where t.id = h.id
+    returning t.id
+  ),
+  nuevos as (
+    insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
+    select v_n.entidad_id, p_nodo, p_estamento, p.tipo_turno_id, p.persona_id, p.inicio, p.fin, 'borrador', 'generador'
+    from numerada p
+    where not exists (select 1 from huecos h where h.tipo_turno_id = p.tipo_turno_id and h.inicio = p.inicio and h.n = p.n)
+    returning id
+  )
+  select (select count(*) from ocupados) + (select count(*) from nuevos) into v_turnos;
   insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
   select v_n.entidad_id, p_nodo, p_estamento, c.tipo_turno_id, null,
          (c.fecha + c.inicio_local) at time zone v_n.zona_horaria,
@@ -5325,7 +5357,9 @@ $$;
 -- El jefe pone a una persona en un turno del cuadrante (borrador). Si ese día ya
 -- hay un puesto de ese tipo sin cubrir, lo ocupa; si no, crea el turno. Si con
 -- ella el turno pasa de lo previsto, avisa (RG003) y no hace nada; con forzar y
--- motivo, la añade y el motivo queda en el turno.
+-- motivo, la añade y el motivo queda en el turno. Lo que pone el jefe es suyo: un
+-- puesto que dejó sin cubrir el generador deja de ser de la propuesta y no se va
+-- al volver a sugerirla.
 create or replace function public.asignar_turno(
   p_nodo uuid, p_estamento uuid, p_tipo_turno uuid, p_fecha date, p_persona uuid,
   p_forzar boolean default false, p_motivo text default null)
@@ -5360,7 +5394,8 @@ begin
   for update;
   begin
     if v_id is not null then
-      update public.turnos set persona_id = p_persona where id = v_id;
+      update public.turnos set persona_id = p_persona, origen = case when origen = 'generador' then 'manual' else origen end
+      where id = v_id;
     else
       insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado, origen)
       values (v_entidad, p_nodo, p_estamento, p_tipo_turno, p_persona,
@@ -5981,6 +6016,9 @@ $$;
 -- ausencia (otra ausencia aprobada) o sin justificar. Junto a eso, la bolsa de la
 -- reducción del mes y de su periodo, las guardias frente a lo que pidió y los demás turnos,
 -- que se pagan aparte (los módulos). Cuenta lo previsto: borradores, publicados y hechos.
+-- De la bolsa de la reducción se gastan solo los días que quedan como reducción: uno que ya
+-- era descanso tras una guardia no la gasta. Las guardias y los demás turnos son los de esta
+-- unidad; los de otra no se cuentan aquí.
 create or replace function public.cuenta_mes(p_nodo uuid, p_estamento uuid, p_ejercicio integer, p_periodo integer)
 returns table (
   persona_id uuid, nombre text,
@@ -6023,21 +6061,34 @@ begin
     where k.nodo_id = p_nodo and k.estamento_id = p_estamento
       and k.vigente_desde <= v_fin and (k.vigente_hasta is null or k.vigente_hasta >= v_ini)
   ),
+  -- la reducción de cada uno que toca el mes (si hay dos, la última)
+  rjs as (
+    select distinct on (r1.persona_id) r1.persona_id, r1.porcentaje, r1.desde, r1.hasta
+    from public.reducciones r1
+    where r1.persona_id in (select e.persona_id from equipo e) and r1.desde <= v_fin and r1.hasta >= v_ini
+    order by r1.persona_id, r1.desde desc
+  ),
+  -- los días laborables del mes y, para quien tiene reducción, también los de su periodo hasta
+  -- el mes: lo gastado de la bolsa sale de cómo quedó cada uno de esos días
+  rango as (
+    select least(v_ini, min(r.desde)) as desde from rjs r
+  ),
   dias as (
     select g::date as fecha,
            (g::date + v_ord.inicio_local) at time zone v_zona as entra,
            (g::date + v_ord.inicio_local + make_interval(mins => v_ord.minutos)) at time zone v_zona as sale
-    from generate_series(v_ini::timestamp, v_fin::timestamp, interval '1 day') g
+    from rango, generate_series(rango.desde::timestamp, v_fin::timestamp, interval '1 day') g
     where public._clase_dia(p_nodo, g::date) = 'laborable'
   ),
   vivos as (
     select t.persona_id, t.tipo_turno_id, t.inicio, t.fin, tt.guardia, tt.ordinario, tt.minutos_pase,
-           (t.inicio at time zone v_zona)::date as fecha
+           (t.inicio at time zone v_zona)::date as fecha,
+           t.nodo_id = p_nodo and t.estamento_id = p_estamento as de_la_unidad
     from public.turnos t
     join public.tipos_turno tt on tt.id = t.tipo_turno_id
     where t.persona_id in (select e.persona_id from equipo e)
       and t.estado in ('borrador', 'publicado', 'realizado')
-      and t.fin > (v_ini - 3)::timestamp at time zone v_zona
+      and t.fin > ((select r.desde from rango r) - 3)::timestamp at time zone v_zona
       and t.inicio < (v_fin + 1)::timestamp at time zone v_zona
   ),
   descansos as (
@@ -6069,6 +6120,8 @@ begin
       end as que
     from equipo e
     cross join dias d
+    left join rjs r on r.persona_id = e.persona_id
+    where d.fecha >= v_ini or d.fecha >= r.desde
   ),
   cuenta as (
     select s.persona_id,
@@ -6078,29 +6131,22 @@ begin
            (count(*) filter (where s.que = 'ausencia'))::integer as ausencias,
            (count(*) filter (where s.que = 'sin_justificar'))::integer as sin_justificar
     from estados s
+    where s.fecha >= v_ini
     group by s.persona_id
   ),
   rj as (
-    select e.persona_id, r.porcentaje, r.desde, r.hasta,
+    select r.persona_id, r.porcentaje, r.desde, r.hasta,
       (select round(sum(r2.porcentaje / 100 * v_ord.minutos))::integer
        from public.reducciones r2
-       join dias d on d.fecha between r2.desde and r2.hasta
-       where r2.persona_id = e.persona_id) as bolsa_mes,
+       join dias d on d.fecha between r2.desde and r2.hasta and d.fecha >= v_ini
+       where r2.persona_id = r.persona_id) as bolsa_mes,
       (select round(r.porcentaje / 100 * v_ord.minutos * count(*))::integer
        from generate_series(r.desde::timestamp, r.hasta::timestamp, interval '1 day') g
        where public._clase_dia(p_nodo, g::date) = 'laborable') as bolsa,
-      (select (count(*) * v_ord.minutos)::integer
-       from generate_series(r.desde::timestamp, least(r.hasta, v_fin)::timestamp, interval '1 day') g
-       where public._clase_dia(p_nodo, g::date) = 'laborable'
-         and exists (select 1 from public.ausencias a where a.persona_id = e.persona_id and a.estado = 'aprobada'
-                       and a.tipo = 'reduccion'
-                       and a.inicio < (g::date + v_ord.inicio_local + make_interval(mins => v_ord.minutos)) at time zone v_zona
-                       and a.fin > (g::date + v_ord.inicio_local) at time zone v_zona)) as usada
-    from equipo e
-    join lateral (
-      select r1.* from public.reducciones r1
-      where r1.persona_id = e.persona_id and r1.desde <= v_fin and r1.hasta >= v_ini
-      order by r1.desde desc limit 1) r on true
+      ((select count(*) from estados s
+        where s.persona_id = r.persona_id and s.que = 'reduccion' and s.fecha between r.desde and least(r.hasta, v_fin))
+       * v_ord.minutos)::integer as usada
+    from rjs r
   ),
   turnos_mes as (
     select v.persona_id,
@@ -6109,17 +6155,21 @@ begin
            (count(*) filter (where not v.guardia and not v.ordinario))::integer as otros,
            (sum(round(extract(epoch from (v.fin - v.inicio)) / 60)) filter (where not v.guardia and not v.ordinario))::integer as minutos_otros
     from vivos v
-    where v.fecha between v_ini and v_fin
+    where v.fecha between v_ini and v_fin and v.de_la_unidad
     group by v.persona_id
+  ),
+  laborables as (
+    select count(*)::integer as n from dias d where d.fecha >= v_ini
   )
   select e.persona_id, public._nombre(e.persona_id),
-         (select count(*) from dias)::integer, ((select count(*) from dias) * v_ord.minutos)::integer,
+         l.n, l.n * v_ord.minutos,
          coalesce(c.trabajados, 0), coalesce(c.valorados, 0), coalesce(c.reduccion, 0),
          coalesce(c.ausencias, 0), coalesce(c.sin_justificar, 0),
          rj.porcentaje, coalesce(rj.bolsa_mes, 0), rj.desde, rj.hasta, rj.bolsa, rj.usada,
          coalesce(tm.guardias, 0), pe.guardias_min, pe.guardias_max, coalesce(tm.minutos_guardia, 0),
          coalesce(tm.otros, 0), coalesce(tm.minutos_otros, 0)
   from equipo e
+  cross join laborables l
   left join cuenta c on c.persona_id = e.persona_id
   left join rj on rj.persona_id = e.persona_id
   left join turnos_mes tm on tm.persona_id = e.persona_id

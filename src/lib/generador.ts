@@ -1,10 +1,10 @@
 // Generador de la propuesta del mes para unidades que reparten guardias entre su gente (como un
-// hospital público). Cubre cada guardia, respeta las ausencias, los turnos que ya hay, los
-// descansos de las reglas y el mínimo y el máximo que pidió cada uno; deja en la mañana a todos
-// los que no libran, cuidando el mínimo de la mañana, y reparte viernes, sábados, domingos y
-// festivos en proporción a las guardias de cada uno a lo largo del año. Lo resuelve como un
-// problema de programación lineal entera con HiGHS, compilado a WebAssembly: corre en el
-// servidor de la app, sin servicios externos.
+// hospital público). Cubre cada guardia, respeta los días de contrato de cada uno, las ausencias,
+// los turnos que ya hay, los descansos de las reglas y el mínimo y el máximo que pidió cada uno;
+// deja en la mañana a todos los que no libran, cuidando el mínimo de la mañana, y reparte
+// viernes, sábados, domingos y festivos en proporción a las guardias de cada uno a lo largo del
+// año. Lo resuelve como un problema de programación lineal entera con HiGHS, compilado a
+// WebAssembly: corre en el servidor de la app, sin servicios externos.
 //
 // Recibe lo que devuelve la función datos_sugerencia de la base y devuelve los turnos para
 // aplicar_sugerencia, con lo que no pudo cumplir. La base vuelve a revisar todo al guardar y al
@@ -14,42 +14,29 @@ import loadHighs from 'highs';
 
 export type DatosSugerencia = {
   zona: string;
-  ejercicio: number;
-  periodo: number;
-  desde: string;
-  hasta: string;
-  tipos: Array<{
-    id: string;
-    sigla: string;
-    inicio_local: string;
-    minutos: number;
-    minutos_pase: number;
-    guardia: boolean;
-    ordinario: boolean;
-    cuenta_en_jornada: boolean;
-  }>;
+  tipos: Array<{ id: string; guardia: boolean; ordinario: boolean }>;
   dias: Array<{ fecha: string; clase: 'laborable' | 'fin_de_semana' | 'festivo'; dia_semana: number }>;
   puestos: Array<{ fecha: string; tipo_turno_id: string; inicio: string; fin: string; requeridas: number; tope: number | null }>;
-  personas: Array<{ id: string; nombre: string; guardias_min: number | null; guardias_max: number | null }>;
-  ausencias: Array<{ persona_id: string; tipo: string; inicio: string; fin: string; bloquea?: boolean }>;
-  turnos: Array<{
+  personas: Array<{
     id: string;
+    nombre: string;
+    guardias_min: number | null;
+    guardias_max: number | null;
+    /** Sus contratos en la unidad que tocan el mes: fuera de ellos no se le pone nada. */
+    contratos: Array<{ desde: string; hasta: string | null }>;
+  }>;
+  ausencias: Array<{ persona_id: string; inicio: string; fin: string }>;
+  turnos: Array<{
     persona_id: string | null;
     tipo_turno_id: string;
     inicio: string;
     fin: string;
-    estado: string;
     de_la_unidad: boolean;
+    /** Un puesto sin nadie que sigue en borrador: lo ocupa la propuesta. Uno publicado o en oferta sigue sin cubrir. */
+    rellenable: boolean;
   }>;
-  reglas: Array<{
-    clave: string;
-    persona_id: string | null;
-    tipo_turno_id: string | null;
-    minutos: number | null;
-    veces: number | null;
-    valorado: boolean;
-    dureza: string;
-  }>;
+  /** Los descansos entre turnos y tras un tipo de turno. */
+  reglas: Array<{ clave: string; persona_id: string | null; tipo_turno_id: string | null; minutos: number | null }>;
   reparto: Array<Reparto>;
 };
 
@@ -221,17 +208,30 @@ export async function sugerirMes(datos: DatosSugerencia, opciones: OpcionesSuger
   const libre = (persona: string, x: { inicio: number; fin: number; tipo: string }) =>
     !(ausenciasDe.get(persona) ?? []).some((a) => a.inicio < x.fin && a.fin > x.inicio) &&
     !(fijosDe.get(persona) ?? []).some((f) => choca(persona, f, x));
+  // Solo los días de su contrato en la unidad: quien entra o sale a mitad de mes no tiene turnos fuera.
+  const contratosDe = new Map(datos.personas.map((p) => [p.id, p.contratos]));
+  const enContrato = (persona: string, fecha: string) =>
+    (contratosDe.get(persona) ?? []).some((c) => c.desde <= fecha && (c.hasta === null || c.hasta >= fecha));
+  // Los puestos sin nadie que la propuesta no ocupa (publicados o en oferta): ya están, y siguen sin cubrir.
+  const huecos = datos.turnos
+    .filter((t) => !t.persona_id && t.de_la_unidad && !t.rellenable)
+    .map((t) => ({ tipo: t.tipo_turno_id, inicio: Date.parse(t.inicio) }));
 
-  const puestos = datos.puestos.map((p, k) => ({
-    k,
-    fecha: p.fecha,
-    tipo: p.tipo_turno_id,
-    inicio: Date.parse(p.inicio),
-    fin: Date.parse(p.fin),
-    requeridas: p.requeridas,
-    tope: p.tope,
-    ya: fijos.filter((f) => f.unidad && f.tipo === p.tipo_turno_id && f.inicio === Date.parse(p.inicio)).length,
-  }));
+  const puestos = datos.puestos.map((p, k) => {
+    const inicio = Date.parse(p.inicio);
+    const huecosAqui = huecos.filter((h) => h.tipo === p.tipo_turno_id && h.inicio === inicio).length;
+    return {
+      k,
+      fecha: p.fecha,
+      tipo: p.tipo_turno_id,
+      inicio,
+      fin: Date.parse(p.fin),
+      requeridas: p.requeridas,
+      tope: p.tope,
+      huecos: huecosAqui,
+      ya: fijos.filter((f) => f.unidad && f.tipo === p.tipo_turno_id && f.inicio === inicio).length + huecosAqui,
+    };
+  });
   const puestosGuardia = puestos.filter((p) => tipos.get(p.tipo)?.guardia && (p.requeridas > 0 || (p.tope ?? 0) > 0));
   const puestosManana = ordinario ? puestos.filter((p) => p.tipo === ordinario.id) : [];
   const mananaDel = new Map(puestosManana.map((p) => [p.fecha, p]));
@@ -262,7 +262,7 @@ export async function sugerirMes(datos: DatosSugerencia, opciones: OpcionesSuger
       const l = limite.get(persona.id);
       if (!l || l.max <= (yaDe.get(persona.id)?.total ?? 0)) continue;
       const x = { inicio: p.inicio, fin: p.fin, tipo: p.tipo };
-      if (!libre(persona.id, x)) continue;
+      if (!enContrato(persona.id, p.fecha) || !libre(persona.id, x)) continue;
       guardias.push({
         i: guardias.length,
         persona: persona.id,
@@ -289,7 +289,7 @@ export async function sugerirMes(datos: DatosSugerencia, opciones: OpcionesSuger
         yaManana.set(p.fecha, (yaManana.get(p.fecha) ?? 0) + 1);
         continue;
       }
-      if (!libre(persona.id, { inicio: p.inicio, fin: p.fin, tipo: p.tipo })) continue;
+      if (!enContrato(persona.id, p.fecha) || !libre(persona.id, { inicio: p.inicio, fin: p.fin, tipo: p.tipo })) continue;
       const m: Manana = { persona: persona.id, fecha: p.fecha, inicio: p.inicio, fin: p.fin, bloquean: [] };
       mananas.push(m);
       mananaDe.set(`${persona.id}|${p.fecha}`, m);
@@ -499,7 +499,7 @@ export async function sugerirMes(datos: DatosSugerencia, opciones: OpcionesSuger
   }
 
   const sinCubrir = puestosGuardia
-    .map((p) => ({ fecha: p.fecha, tipo_turno_id: p.tipo, faltan: Math.round(valor(huecoDe.get(p.k) ?? '')) }))
+    .map((p) => ({ fecha: p.fecha, tipo_turno_id: p.tipo, faltan: Math.round(valor(huecoDe.get(p.k) ?? '')) + p.huecos }))
     .filter((s) => s.faltan > 0);
   const mananaCorta = puestosManana
     .map((p) => ({ fecha: p.fecha, hay: (yaManana.get(p.fecha) ?? 0) + (hayManana.get(p.fecha) ?? 0), minimo: p.requeridas }))

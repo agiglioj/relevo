@@ -36,7 +36,7 @@ export default async function Reglas() {
       sb.from('contratos').select('persona_id').eq('nodo_id', u.nodoId).eq('estamento_id', u.estamentoId),
       sb
         .from('coberturas')
-        .select('tipo_turno_id,clase,requeridas,tope,reemplaza_tipo_id,vigente_desde,vigente_hasta')
+        .select('tipo_turno_id,clase,requeridas,tope,sin_tope,reemplaza_tipo_id,vigente_desde,vigente_hasta')
         .eq('nodo_id', u.nodoId)
         .eq('estamento_id', u.estamentoId),
       sb.rpc('puede', { p_capacidad: 'cobertura', p_nodo: u.nodoId, p_estamento: u.estamentoId }),
@@ -58,6 +58,7 @@ export default async function Reglas() {
       clase: (c.clase as FilaDoble['clase']) ?? null,
       requeridas: c.requeridas as number,
       tope: (c.tope as number | null) ?? null,
+      sinTope: c.sin_tope === true,
       reemplaza: (c.reemplaza_tipo_id as string | null) ?? null,
     }));
   const programada = (coberturas ?? [])

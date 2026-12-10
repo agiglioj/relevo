@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { cx } from '@/lib/cx';
-import { MESES } from '@/lib/fechas';
+import { primerDia, textoPeriodo } from '@/lib/fechas';
 import { horas } from '@/lib/formato';
 import { Banner } from './Banner';
 import { Button } from './Button';
@@ -34,14 +34,15 @@ const PERIODOS = [
   { value: 'anio', label: 'Anual' },
 ];
 
-/** «Lo mismo cada mes de 2027» o «lo mismo cada mes de abril a diciembre de 2027». */
-export function cadaMes(anio: number, desde: number): string {
-  return desde === 1 ? `cada mes de ${anio}` : `cada mes de ${MESES[desde - 1]} a diciembre de ${anio}`;
+/** Lo que queda del año desde un mes: «para todo 2027», «de abril a diciembre de 2027» o «en diciembre de 2027». */
+export function todoElAnio(anio: number, desde: number): string {
+  return textoPeriodo(primerDia(anio, desde), `${anio}-12-31`);
 }
 
-/** «para todo 2027» o «de abril a diciembre de 2027». */
-export function todoElAnio(anio: number, desde: number): string {
-  return desde === 1 ? `para todo ${anio}` : `de ${MESES[desde - 1]} a diciembre de ${anio}`;
+/** «cada mes de 2027», «cada mes de abril a diciembre de 2027» o, si solo queda diciembre, «en diciembre de 2027». */
+export function cadaMes(anio: number, desde: number): string {
+  if (desde === 1) return `cada mes de ${anio}`;
+  return desde === 12 ? todoElAnio(anio, desde) : `cada mes ${todoElAnio(anio, desde)}`;
 }
 
 /**

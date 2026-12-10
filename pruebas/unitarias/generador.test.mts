@@ -10,7 +10,10 @@ const G = 'tipo-g';
 const GF = 'tipo-gf';
 const DIA = 86400000;
 
-function mes(personas: Array<{ id: string; min?: number; max?: number }>, opciones: { minimoManana?: number; ausencias?: DatosSugerencia['ausencias']; turnos?: DatosSugerencia['turnos']; reparto?: DatosSugerencia['reparto'] } = {}): DatosSugerencia {
+function mes(
+  personas: Array<{ id: string; min?: number; max?: number; contratos?: Array<{ desde: string; hasta: string | null }> }>,
+  opciones: { minimoManana?: number; ausencias?: DatosSugerencia['ausencias']; turnos?: DatosSugerencia['turnos']; reparto?: DatosSugerencia['reparto'] } = {},
+): DatosSugerencia {
   const dias: DatosSugerencia['dias'] = [];
   const puestos: DatosSugerencia['puestos'] = [];
   for (let d = 1; d <= 28; d++) {
@@ -31,23 +34,25 @@ function mes(personas: Array<{ id: string; min?: number; max?: number }>, opcion
   }
   return {
     zona: 'UTC',
-    ejercicio: 2027,
-    periodo: 2,
-    desde: '2027-02-01',
-    hasta: '2027-02-28',
     tipos: [
-      { id: M, sigla: 'M', inicio_local: '08:00', minutos: 420, minutos_pase: 0, guardia: false, ordinario: true, cuenta_en_jornada: true },
-      { id: G, sigla: 'G', inicio_local: '15:00', minutos: 1020, minutos_pase: 60, guardia: true, ordinario: false, cuenta_en_jornada: false },
-      { id: GF, sigla: 'GF', inicio_local: '08:00', minutos: 1440, minutos_pase: 60, guardia: true, ordinario: false, cuenta_en_jornada: false },
+      { id: M, guardia: false, ordinario: true },
+      { id: G, guardia: true, ordinario: false },
+      { id: GF, guardia: true, ordinario: false },
     ],
     dias,
     puestos,
-    personas: personas.map((p) => ({ id: p.id, nombre: p.id, guardias_min: p.min ?? null, guardias_max: p.max ?? null })),
+    personas: personas.map((p) => ({
+      id: p.id,
+      nombre: p.id,
+      guardias_min: p.min ?? null,
+      guardias_max: p.max ?? null,
+      contratos: p.contratos ?? [{ desde: '2026-01-01', hasta: null }],
+    })),
     ausencias: opciones.ausencias ?? [],
     turnos: opciones.turnos ?? [],
     reglas: [
-      { clave: 'descanso_tras_turno', persona_id: null, tipo_turno_id: G, minutos: 1440, veces: null, valorado: true, dureza: 'relativa' },
-      { clave: 'descanso_tras_turno', persona_id: null, tipo_turno_id: GF, minutos: 2160, veces: null, valorado: true, dureza: 'relativa' },
+      { clave: 'descanso_tras_turno', persona_id: null, tipo_turno_id: G, minutos: 1440 },
+      { clave: 'descanso_tras_turno', persona_id: null, tipo_turno_id: GF, minutos: 2160 },
     ],
     reparto: opciones.reparto ?? [],
   };
@@ -90,13 +95,9 @@ test('cubre cada guardia una vez y respeta los descansos de un hospital público
 
 test('no pone a nadie en sus ausencias ni encima de lo que ya tiene', async () => {
   const personas = ['ana', 'bea', 'carla', 'dani', 'eva', 'fran'].map((id) => ({ id, min: 2, max: 6 }));
-  const vacaciones = { persona_id: 'ana', tipo: 'vacaciones', inicio: '2027-02-08T00:00:00Z', fin: '2027-02-15T00:00:00Z', bloquea: true };
-  const fija = {
-    id: 'g-fija', persona_id: 'bea', tipo_turno_id: G, inicio: '2027-02-10T15:00:00Z', fin: '2027-02-11T08:00:00Z', estado: 'publicado', de_la_unidad: true,
-  };
-  const mananaFija = {
-    id: 'm-fija', persona_id: 'bea', tipo_turno_id: M, inicio: '2027-02-10T08:00:00Z', fin: '2027-02-10T15:00:00Z', estado: 'publicado', de_la_unidad: true,
-  };
+  const vacaciones = { persona_id: 'ana', inicio: '2027-02-08T00:00:00Z', fin: '2027-02-15T00:00:00Z' };
+  const fija = { persona_id: 'bea', tipo_turno_id: G, inicio: '2027-02-10T15:00:00Z', fin: '2027-02-11T08:00:00Z', de_la_unidad: true, rellenable: false };
+  const mananaFija = { persona_id: 'bea', tipo_turno_id: M, inicio: '2027-02-10T08:00:00Z', fin: '2027-02-10T15:00:00Z', de_la_unidad: true, rellenable: false };
   const s = await sugerirMes(mes(personas, { ausencias: [vacaciones], turnos: [fija, mananaFija] }), { segundos: 15 });
   const ana = s.turnos.filter((t) => t.persona_id === 'ana').map((t) => dia(t.fecha));
   assert.ok(ana.every((d) => d < 8 || d > 14), 'Ana no trabaja en sus vacaciones');
@@ -139,3 +140,38 @@ test('con el reparto de los meses anteriores, compensa a quien le tocaron más f
   assert.ok(fines('bea') >= 2, `Bea hace más (${fines('bea')})`);
   assert.ok(DIA > 0);
 });
+
+test('quien entra a mitad de mes no tiene turnos antes de su contrato', async () => {
+  const personas = [
+    ...['ana', 'bea', 'carla', 'dani', 'eva', 'fran'].map((id) => ({ id, min: 3, max: 6 })),
+    { id: 'rosa', min: 2, max: 3, contratos: [{ desde: '2027-02-15', hasta: null }] },
+    { id: 'tomeu', min: 1, max: 2, contratos: [{ desde: '2026-01-01', hasta: '2027-02-10' }] },
+  ];
+  const s = await sugerirMes(mes(personas), { segundos: 15 });
+  const rosa = s.turnos.filter((t) => t.persona_id === 'rosa');
+  const tomeu = s.turnos.filter((t) => t.persona_id === 'tomeu');
+  assert.ok(rosa.length > 0 && rosa.every((t) => t.fecha >= '2027-02-15'), `Rosa empieza el 15 (${rosa.map((t) => dia(t.fecha)).join(', ')})`);
+  assert.ok(tomeu.length > 0 && tomeu.every((t) => t.fecha <= '2027-02-10'), `Tomeu termina el 10 (${tomeu.map((t) => dia(t.fecha)).join(', ')})`);
+});
+
+test('un puesto sin nadie publicado sigue sin cubrir; uno en borrador lo ocupa la propuesta', async () => {
+  const personas = ['ana', 'bea', 'carla', 'dani', 'eva', 'fran', 'gil'].map((id) => ({ id, min: 3, max: 5 }));
+  const hueco = (fecha: string, rellenable: boolean) => ({
+    persona_id: null,
+    tipo_turno_id: G,
+    inicio: `${fecha}T15:00:00Z`,
+    fin: new Date(Date.parse(`${fecha}T15:00:00Z`) + 1020 * 60000).toISOString(),
+    de_la_unidad: true,
+    rellenable,
+  });
+  const s = await sugerirMes(mes(personas, { turnos: [hueco('2027-02-03', false), hueco('2027-02-04', true)] }), { segundos: 15 });
+  const guardiasDel = (d: number) => s.turnos.filter((t) => dia(t.fecha) === d && t.tipo_turno_id === G).length;
+  assert.equal(guardiasDel(3), 0, 'el 3 ya tiene su puesto (publicado, sin nadie): no se pone a otra persona encima');
+  assert.deepEqual(
+    s.sinCubrir.map((x) => dia(x.fecha)),
+    [3],
+    'y la propuesta lo da como sin cubrir',
+  );
+  assert.equal(guardiasDel(4), 1, 'el puesto del 4 sigue en borrador: la propuesta pone a alguien, que lo ocupará al guardarse');
+});
+

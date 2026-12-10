@@ -70,6 +70,8 @@ export interface FilaDoble {
   clase: 'laborable' | 'fin_de_semana' | 'festivo' | null;
   requeridas: number;
   tope: number | null;
+  /** Lo requerido es un mínimo y nadie sobra (la mañana de un hospital público). */
+  sinTope: boolean;
   reemplaza: string | null;
 }
 

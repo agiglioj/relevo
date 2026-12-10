@@ -4,7 +4,7 @@
 
 import type { Base } from './supabase/base';
 import type { Unidad } from './datos';
-import { fechaConAnio, instante, local, primerDia, sumarDias } from './fechas';
+import { instante, local, primerDia, sumarDias } from './fechas';
 import { nombreCompleto, type FilaPersona } from './vista';
 
 export interface FilaPeticionLeida {
@@ -81,15 +81,36 @@ export async function reduccionesEntre(sb: Base, desde: string, hasta: string, p
   return ((data ?? []) as FilaReduccionLeida[]).map((r) => ({ ...r, porcentaje: Number(r.porcentaje) }));
 }
 
-/** «para todo 2027», «en enero de 2027» o «del 1 de marzo al 31 de diciembre de 2027». */
-export function textoPeriodo(desde: string, hasta: string): string {
-  const [a1, m1, d1] = desde.split('-').map(Number);
-  const [a2, m2] = hasta.split('-').map(Number);
-  const finDeMes = sumarDias(hasta, 1).endsWith('-01');
-  if (desde === `${a1}-01-01` && hasta === `${a1}-12-31`) return `para todo ${a1}`;
-  if (d1 === 1 && finDeMes && a1 === a2 && m1 === m2) return `en ${fechaConAnio(desde).replace(/^1 de /, '')}`;
-  const ini = a1 === a2 ? fechaConAnio(desde).replace(/ de \d{4}$/, '') : fechaConAnio(desde);
-  return `del ${ini} al ${fechaConAnio(hasta)}`;
+/**
+ * Lo que pide el equipo de un mes, para compararlo con lo que hace falta: cuántas personas piden
+ * alguna guardia y la suma de sus mínimos y de sus máximos. Quien pide cero no cuenta, ni quien no
+ * es del equipo ese mes; quien no ha dejado nada va aparte.
+ */
+export function resumenPeticiones(
+  equipo: Array<{ id: string }>,
+  peticiones: Array<{ persona_id: string; guardias_min: number; guardias_max: number }>,
+): { piden: number; min: number; max: number; sinPedir: number } {
+  const ids = new Set(equipo.map((x) => x.id));
+  const delEquipo = peticiones.filter((x) => ids.has(x.persona_id));
+  const piden = delEquipo.filter((x) => x.guardias_max > 0);
+  return {
+    piden: piden.length,
+    min: piden.reduce((n, x) => n + x.guardias_min, 0),
+    max: piden.reduce((n, x) => n + x.guardias_max, 0),
+    sinPedir: equipo.filter((e) => !delEquipo.some((x) => x.persona_id === e.id)).length,
+  };
+}
+
+/** Las guardias que pide la cobertura entre dos días: lo requerido cada día en los turnos de guardia. */
+export function guardiasQueHacenFalta(
+  cobertura: Array<{ fecha: string; tipo_turno_id: string; requeridas: number | null }>,
+  deGuardia: Set<string>,
+  desde: string,
+  hasta: string,
+): number {
+  return cobertura
+    .filter((c) => c.fecha >= desde && c.fecha <= hasta && deGuardia.has(c.tipo_turno_id))
+    .reduce((n, c) => n + (c.requeridas ?? 0), 0);
 }
 
 /** Los días de reducción del mes de cada persona: los aprobados y los que esperan. */

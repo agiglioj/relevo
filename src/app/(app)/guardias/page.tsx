@@ -3,8 +3,17 @@ import { CalendarRange } from 'lucide-react';
 import { EmptyState } from '@/componentes/Banner';
 import type { FilaPeticionEquipo } from '@/componentes/Guardias';
 import { exigirUnidad, leerPersonas, leerTipos, mesActual, type FilaCobertura } from '@/lib/datos';
-import { fechaCorta, hoy, leerMes, MESES, mesSiguiente, primerDia, ultimoDia } from '@/lib/fechas';
-import { diasDeReduccion, equipoDelMes, peticionesDelAnio, pideLoMismoCadaMes, primerMesAnual, reduccionesEntre, textoPeriodo } from '@/lib/guardias';
+import { fechaCorta, hoy, leerMes, MESES, mesSiguiente, primerDia, textoPeriodo, ultimoDia } from '@/lib/fechas';
+import {
+  diasDeReduccion,
+  equipoDelMes,
+  guardiasQueHacenFalta,
+  peticionesDelAnio,
+  pideLoMismoCadaMes,
+  primerMesAnual,
+  reduccionesEntre,
+  resumenPeticiones,
+} from '@/lib/guardias';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { NavMes } from '../NavMes';
 import { LoDelEquipo, LoMio } from './GuardiasCliente';
@@ -66,6 +75,7 @@ export default async function Guardias({ searchParams }: { searchParams: Promise
 
   let filas: FilaPeticionEquipo[] = [];
   let hacenFalta = 0;
+  const resumen = resumenPeticiones(equipo, peticiones);
   if (ctx.gestiona) {
     filas = equipo.map((x) => {
       const pet = peticiones.find((y) => y.persona_id === x.id);
@@ -80,7 +90,7 @@ export default async function Guardias({ searchParams }: { searchParams: Promise
         diasReduccion: { aprobados: d?.aprobados.length ?? 0, pendientes: d?.pendientes.length ?? 0 },
       };
     });
-    hacenFalta = ((cob?.data ?? []) as FilaCobertura[]).filter((c) => deGuardia.has(c.tipo_turno_id)).reduce((n, c) => n + (c.requeridas ?? 0), 0);
+    hacenFalta = guardiasQueHacenFalta((cob?.data ?? []) as FilaCobertura[], deGuardia, p, f);
   }
 
   return (
@@ -104,7 +114,7 @@ export default async function Guardias({ searchParams }: { searchParams: Promise
             dias={{ aprobados: listaDias(misDias.aprobados), pendientes: listaDias(misDias.pendientes) }}
           />
         ) : null}
-        {ctx.gestiona ? <LoDelEquipo {...comun} filas={filas} hacenFalta={hacenFalta} /> : null}
+        {ctx.gestiona ? <LoDelEquipo {...comun} filas={filas} resumen={resumen} hacenFalta={hacenFalta} /> : null}
       </main>
     </>
   );

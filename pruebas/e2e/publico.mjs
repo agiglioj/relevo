@@ -39,7 +39,7 @@ try {
   await page.getByText('Mensual', { exact: true }).last().click();
   await page.getByRole('button', { name: 'Guardar' }).last().click();
   await page.getByText('Guardado: reducción del 30 % en febrero.').waitFor();
-  await page.getByText('20 % del 1 de marzo al 31 de diciembre de 2027').waitFor();
+  await page.getByText('20 % de marzo a diciembre de 2027').waitFor();
   ok(
     (await page.getByText('20 % en enero de 2027').isVisible()) && (await page.getByText('30 % en febrero de 2027').isVisible()),
     'mensual en febrero parte la anual: enero y de marzo a diciembre siguen al 20 %',
@@ -123,6 +123,13 @@ try {
 
   await page.goto(`${BASE}/reglas`, { waitUntil: 'networkidle' });
   ok(await page.getByText('MOD: 3 veces al mes como máximo').isVisible(), 'las reglas nuevas se leen en la pantalla de reglas');
+  await page.getByRole('region', { name: 'Guardia doble' }).getByRole('button', { name: 'Cambiar' }).click();
+  await page.getByRole('form', { name: 'Cambiar la guardia doble' }).getByRole('button', { name: 'Guardar' }).click();
+  await page.getByText('Guardia doble guardada: vale desde hoy.').waitFor();
+  ok(
+    consulta(`select bool_and(c.sin_tope) from coberturas c join tipos_turno tt on tt.id = c.tipo_turno_id where c.nodo_id = ${UNIDAD} and tt.ordinario and c.vigente_hasta is null`) === 't',
+    'guardar la guardia doble no le quita a la mañana que nadie sobra',
+  );
 } catch (e) {
   ok(false, `error: ${e.message}`);
   await captura(medico.page, 'publico-error-medica');

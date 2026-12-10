@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileUp } from 'lucide-react';
 import { datosDelMes, exigirUnidad, mesActual, textoUnidad } from '@/lib/datos';
+import { equipoDelMes, guardiasQueHacenFalta, peticionesDelAnio, resumenPeticiones } from '@/lib/guardias';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import { nombreCompleto } from '@/lib/vista';
 import type { TurnoCambio } from './HojaTurno';
@@ -87,20 +88,9 @@ export default async function Cuadrante({ searchParams }: { searchParams: Promis
   const guardias = new Set(datos.filasTipo.filter((t) => t.guardia && t.activo).map((t) => t.id));
   let sugerir: { empezado: boolean; piden: number; min: number; max: number; hacenFalta: number } | null = null;
   if (sb && propuesta && guardias.size) {
-    const { data: pedidas } = await sb
-      .from('peticiones')
-      .select('guardias_min,guardias_max')
-      .eq('nodo_id', u.nodoId)
-      .eq('estamento_id', u.estamentoId)
-      .eq('ejercicio', anio)
-      .eq('periodo', mes);
-    sugerir = {
-      empezado: p <= hoyMes,
-      piden: (pedidas ?? []).length,
-      min: (pedidas ?? []).reduce((n, x) => n + x.guardias_min, 0),
-      max: (pedidas ?? []).reduce((n, x) => n + x.guardias_max, 0),
-      hacenFalta: datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && guardias.has(c.tipo_turno_id)).reduce((n, c) => n + (c.requeridas ?? 0), 0),
-    };
+    const [equipo, delAnio] = await Promise.all([equipoDelMes(sb, u, datos.personas, p, f), peticionesDelAnio(sb, u, anio)]);
+    const { piden, min, max } = resumenPeticiones(equipo, delAnio.filter((x) => x.periodo === mes));
+    sugerir = { empezado: p <= hoyMes, piden, min, max, hacenFalta: guardiasQueHacenFalta(datos.cobertura, guardias, p, f) };
   }
   const festivosSinRevisar = new Set(datos.cobertura.filter((c) => c.fecha >= p && c.fecha <= f && c.festivo_sin_revisar).map((c) => c.fecha)).size;
   return (

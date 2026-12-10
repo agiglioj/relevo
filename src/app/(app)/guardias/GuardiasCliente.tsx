@@ -222,16 +222,15 @@ export function LoMio(
 export function LoDelEquipo(
   p: Comun & {
     filas: FilaPeticionEquipo[];
+    /** Lo que pide el equipo, contado como en el cuadrante (resumenPeticiones). */
+    resumen: { piden: number; min: number; max: number; sinPedir: number };
     hacenFalta: number;
   },
 ) {
   const g = useGuardado(p);
   const [abierta, setAbierta] = useState<FilaPeticionEquipo | null>(null);
   const [hecho, setHecho] = useState('');
-  const conPeticion = p.filas.filter((f) => f.peticion && f.peticion.max > 0);
-  const min = conPeticion.reduce((n, f) => n + (f.peticion?.min ?? 0), 0);
-  const max = conPeticion.reduce((n, f) => n + (f.peticion?.max ?? 0), 0);
-  const sinPedir = p.filas.filter((f) => !f.peticion).length;
+  const { piden, min, max, sinPedir } = p.resumen;
   return (
     <section className={s.seccion} aria-labelledby="del-equipo">
       <h2 id="del-equipo" className={s.tituloSeccion}>
@@ -239,17 +238,17 @@ export function LoDelEquipo(
       </h2>
       <p className={s.texto}>
         En {p.nombreMes} hacen falta {p.hacenFalta} guardias.{' '}
-        {conPeticion.length
-          ? `${conPeticion.length === 1 ? 'La persona que las pidió suma' : `Las ${conPeticion.length} personas que las pidieron suman`} ${min === max ? max : `de ${min} a ${max}`}.`
+        {piden
+          ? `${piden === 1 ? 'La persona que las pidió suma' : `Las ${piden} personas que las pidieron suman`} ${min === max ? max : `de ${min} a ${max}`}.`
           : 'Nadie las ha pedido todavía.'}
         {sinPedir ? ` ${sinPedir === 1 ? 'Una persona no ha pedido nada' : `${sinPedir} personas no han pedido nada`}.` : ''}
       </p>
-      {conPeticion.length && max < p.hacenFalta ? (
+      {piden && max < p.hacenFalta ? (
         <Banner tone="warning" title="No alcanza">
           Aunque todos hagan su máximo, quedan {p.hacenFalta - max} sin cubrir.
         </Banner>
       ) : null}
-      {conPeticion.length && min > p.hacenFalta ? (
+      {piden && min > p.hacenFalta ? (
         <Banner tone="warning" title="Sobran mínimos">
           Los mínimos suman {min - p.hacenFalta} más de las que hacen falta: alguien quedará por debajo del suyo.
         </Banner>

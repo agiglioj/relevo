@@ -207,6 +207,23 @@ export function rangoFechas(desde: string, hasta: string): string {
   return `del ${d1} de ${MESES[m1 - 1]}${a1 !== a2 ? ` de ${a1}` : ''} al ${d2} de ${MESES[m2 - 1]}${anio}`;
 }
 
+/**
+ * Un periodo de días, como se dice de una reducción o de lo que pide alguien para el año: «para
+ * todo 2027», «en febrero de 2027», «de abril a diciembre de 2027» si va de meses enteros, y si
+ * no «del 15 de marzo al 31 de diciembre de 2027».
+ */
+export function textoPeriodo(desde: string, hasta: string): string {
+  const [a1, m1, d1] = desde.split('-').map(Number);
+  const [a2, m2] = hasta.split('-').map(Number);
+  if (d1 === 1 && sumarDias(hasta, 1).endsWith('-01')) {
+    if (a1 === a2 && m1 === 1 && m2 === 12) return `para todo ${a1}`;
+    if (a1 === a2 && m1 === m2) return `en ${MESES[m1 - 1]} de ${a1}`;
+    return a1 === a2 ? `de ${MESES[m1 - 1]} a ${MESES[m2 - 1]} de ${a1}` : `de ${MESES[m1 - 1]} de ${a1} a ${MESES[m2 - 1]} de ${a2}`;
+  }
+  const ini = a1 === a2 ? fechaConAnio(desde).replace(/ de \d{4}$/, '') : fechaConAnio(desde);
+  return `del ${ini} al ${fechaConAnio(hasta)}`;
+}
+
 /** Los días locales que cubre un intervalo [inicio, fin): el último es el de fin menos un instante. */
 export function diasDe(inicioIso: string, finIso: string, zona = ZONA_POR_DEFECTO): { desde: string; hasta: string } {
   return { desde: local(inicioIso, zona).fecha, hasta: local(new Date(Date.parse(finIso) - 1), zona).fecha };

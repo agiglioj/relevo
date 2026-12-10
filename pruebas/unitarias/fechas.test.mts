@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diasDesdePascua, domingoDePascua, festivoEnAnio, instante, local } from '../../src/lib/fechas.ts';
+import { diasDesdePascua, domingoDePascua, festivoEnAnio, instante, local, textoPeriodo } from '../../src/lib/fechas.ts';
 
 test('domingos de Pascua', () => {
   assert.equal(domingoDePascua(2019), '2019-04-21');
@@ -29,3 +29,13 @@ test('hora local en Madrid y en Santiago, con los cambios de hora', () => {
   assert.equal(instante('2027-07-01', '09:00', 'America/Santiago'), '2027-07-01T13:00:00.000Z');
   assert.deepEqual(local('2027-01-15T12:00:00Z', 'America/Santiago'), { fecha: '2027-01-15', hora: '09:00' });
 });
+
+test('un periodo se dice igual en todas partes: por meses enteros si lo es', () => {
+  assert.equal(textoPeriodo('2027-01-01', '2027-12-31'), 'para todo 2027');
+  assert.equal(textoPeriodo('2027-02-01', '2027-02-28'), 'en febrero de 2027');
+  assert.equal(textoPeriodo('2027-04-01', '2027-12-31'), 'de abril a diciembre de 2027');
+  assert.equal(textoPeriodo('2027-11-01', '2028-02-29'), 'de noviembre de 2027 a febrero de 2028');
+  assert.equal(textoPeriodo('2027-03-15', '2027-12-31'), 'del 15 de marzo al 31 de diciembre de 2027');
+  assert.equal(textoPeriodo('2027-12-15', '2028-01-10'), 'del 15 de diciembre de 2027 al 10 de enero de 2028');
+});
+

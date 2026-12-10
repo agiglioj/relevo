@@ -24,6 +24,7 @@ import { fechaConAnio, MESES } from '@/lib/fechas';
 import { comoJson } from '@/lib/supabase/base';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import type { DiaApi, RespuestaImportar, TurnoApi } from '@/lib/importar';
+import { pedirJson } from '@/lib/pedir';
 import s from '../../app.module.css';
 
 type Resultado = { dias: number; creados: number; borrados: number; anulados: number; avisados: number; cobertura: Array<{ fecha: string; sigla: string; falta: number; de_mas: number }> };
@@ -60,10 +61,7 @@ export function Importador({ nodo, estamento, unidad }: { nodo: string; estament
     if (extra.nombres) datos.append('nombres', JSON.stringify(extra.nombres));
     if (extra.otraHoja?.length) datos.append('otraHoja', JSON.stringify(extra.otraHoja));
     try {
-      const res = await fetch('/api/importar', { method: 'POST', body: datos });
-      const cuerpo = await res.json();
-      if (!res.ok) throw new Error(cuerpo.error ?? 'No se pudo leer la planilla.');
-      const resp = cuerpo as RespuestaImportar;
+      const resp = await pedirJson<RespuestaImportar>('/api/importar', { method: 'POST', body: datos }, 'No se pudo leer la planilla.');
       setR(resp);
       setEleccion(Object.fromEntries(resp.nombres.map((n) => [n.texto, n.persona])));
       return resp;

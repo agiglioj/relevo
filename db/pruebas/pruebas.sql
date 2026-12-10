@@ -1627,8 +1627,8 @@ select prueba.ok(jsonb_array_length(:'k_datos'::jsonb -> 'dias') = 31
     and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'puestos') p where p ->> 'tipo_turno_id' = :'up_g') = 23
     and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'puestos') p where p ->> 'tipo_turno_id' = :'up_gf') = 8
     and (select count(*) from jsonb_array_elements(:'k_datos'::jsonb -> 'personas') p where (p ->> 'guardias_max') is not null) = 2
-    and jsonb_array_length(:'k_datos'::jsonb -> 'reglas') = 3,
-  'el generador recibe el mes: 23 guardias entre semana, 8 de fin de semana, lo que pidió cada uno y las reglas');
+    and jsonb_array_length(:'k_datos'::jsonb -> 'reglas') = 2,
+  'el generador recibe el mes: 23 guardias entre semana, 8 de fin de semana, lo que pidió cada uno y las reglas de descanso');
 select public.aplicar_sugerencia(:'up', :'med', 2029, 10, jsonb_build_array(
   jsonb_build_object('persona_id', :'p_bea', 'tipo_turno_id', :'up_g', 'fecha', '2029-10-16'))) as k_ap \gset
 select prueba.ok((:'k_ap'::jsonb ->> 'turnos')::integer = 1
@@ -1642,6 +1642,79 @@ select prueba.ok((select count(*) from public.turnos where nodo_id = :'up' and o
 select prueba.error(format('select public.aplicar_sugerencia(%L, %L, 2029, 10, %L)', :'up', :'med',
     jsonb_build_array(jsonb_build_object('persona_id', :'p_bea', 'tipo_turno_id', :'up_g', 'fecha', '2029-11-02'))),
   'fuera del mes', 'una propuesta no se sale de su mes');
+reset role;
+
+\echo '== 13l. Contrato a mitad de mes, puestos sin nadie, días de reducción y turnos de otra unidad'
+-- Noviembre de 2029 en la UCI pública. Jorge entra en la unidad el día 15. El martes 6 hay un
+-- puesto de guardia publicado sin nadie y el miércoles 7, otro en borrador.
+insert into public.contratos (entidad_id, persona_id, nodo_id, estamento_id, vigente_desde) values (:'entidad', :'p_jorge', :'up', :'med', '2029-11-15');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin, estado) values
+  (:'entidad', :'up', :'med', :'up_g', null, timestamp '2029-11-06 15:00' at time zone 'Europe/Madrid', timestamp '2029-11-07 08:00' at time zone 'Europe/Madrid', 'publicado');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_g', null, timestamp '2029-11-07 15:00' at time zone 'Europe/Madrid', timestamp '2029-11-08 08:00' at time zone 'Europe/Madrid')
+  returning id as l_bor \gset
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
+select public.datos_sugerencia(:'up', :'med', 2029, 11) as l_datos \gset
+select prueba.ok((select p -> 'contratos' from jsonb_array_elements(:'l_datos'::jsonb -> 'personas') p where p ->> 'id' = :'p_jorge')
+                 = '[{"desde": "2029-11-15", "hasta": null}]'::jsonb,
+  'el generador sabe desde qué día tiene contrato quien entra a mitad de mes');
+select prueba.ok((select string_agg(to_char((t ->> 'inicio')::timestamptz at time zone 'Europe/Madrid', 'DD') || ' ' || (t ->> 'rellenable'), ', '
+                                    order by t ->> 'inicio')
+                  from jsonb_array_elements(:'l_datos'::jsonb -> 'turnos') t
+                  where t ->> 'persona_id' is null and (t ->> 'inicio')::timestamptz >= timestamp '2029-11-01 00:00' at time zone 'Europe/Madrid')
+                 = '06 false, 07 true',
+  'y qué puestos sin nadie puede ocupar la propuesta: el del borrador sí, el publicado no');
+select prueba.error(format('select public.aplicar_sugerencia(%L, %L, 2029, 11, %L)', :'up', :'med',
+    jsonb_build_array(jsonb_build_object('persona_id', :'p_jorge', 'tipo_turno_id', :'up_g', 'fecha', '2029-11-12'))),
+  'sin contrato', 'antes de su contrato no se le pone nada');
+select public.aplicar_sugerencia(:'up', :'med', 2029, 11, jsonb_build_array(
+  jsonb_build_object('persona_id', :'p_bea', 'tipo_turno_id', :'up_g', 'fecha', '2029-11-07'),
+  jsonb_build_object('persona_id', :'p_jorge', 'tipo_turno_id', :'up_g', 'fecha', '2029-11-20'))) as l_ap \gset
+select prueba.ok((:'l_ap'::jsonb ->> 'turnos')::integer = 2
+    and (select persona_id = :'p_bea' and origen = 'generador' from public.turnos where id = :'l_bor')
+    and (select count(*) from public.turnos where tipo_turno_id = :'up_g' and estado <> 'anulado'
+           and inicio = timestamp '2029-11-07 15:00' at time zone 'Europe/Madrid') = 1,
+  'la propuesta ocupa el puesto sin nadie del borrador en lugar de poner otro al lado');
+select prueba.ok((select count(*) from public.turnos where tipo_turno_id = :'up_g' and estado <> 'anulado'
+                    and inicio = timestamp '2029-11-06 15:00' at time zone 'Europe/Madrid') = 1,
+  'y el publicado sin nadie sigue solo, sin otro sin cubrir al lado');
+select public.aplicar_sugerencia(:'up', :'med', 2029, 11, '[]') \gset x_
+select prueba.ok(not exists (select 1 from public.turnos where id = :'l_bor')
+    and (select count(*) from public.turnos where tipo_turno_id = :'up_g' and persona_id is null and origen = 'generador'
+           and inicio = timestamp '2029-11-07 15:00' at time zone 'Europe/Madrid') = 1,
+  'el puesto que ocupó es ya de la propuesta: al sugerir otra vez se va con ella y queda uno sin cubrir');
+select prueba.ok((select origen from public.turnos where tipo_turno_id = :'up_g' and persona_id is null
+                    and inicio = timestamp '2029-11-08 15:00' at time zone 'Europe/Madrid') = 'generador',
+  'el jueves 8 nadie hace la guardia: queda el sin cubrir del generador');
+select public.asignar_turno(:'up', :'med', :'up_g', '2029-11-08', :'p_carlos') as l_carlos \gset
+select public.aplicar_sugerencia(:'up', :'med', 2029, 11, '[]') \gset x_
+select prueba.ok((select persona_id = :'p_carlos' and origen = 'manual' from public.turnos where id = :'l_carlos'),
+  'lo que pone el jefe en ese puesto es suyo: sugerir otra vez no lo quita');
+reset role;
+
+-- Bea: reducción del 10 % de octubre a noviembre. Pide el martes 2 de octubre, que ya era el
+-- descanso de su guardia del lunes, el jueves 4 y el miércoles 21 de noviembre. Hace la guardia
+-- del sábado 17 aquí y el lunes 19 un D12 en la otra UCI. Ana, un D12 allí el miércoles 14.
+insert into public.reducciones (entidad_id, persona_id, porcentaje, desde, hasta) values (:'entidad', :'p_bea', 10, '2029-10-01', '2029-11-30');
+insert into public.ausencias (entidad_id, persona_id, tipo, inicio, fin, estado) values
+  (:'entidad', :'p_bea', 'reduccion', timestamp '2029-10-02 00:00' at time zone 'Europe/Madrid', timestamp '2029-10-03 00:00' at time zone 'Europe/Madrid', 'aprobada'),
+  (:'entidad', :'p_bea', 'reduccion', timestamp '2029-10-04 00:00' at time zone 'Europe/Madrid', timestamp '2029-10-05 00:00' at time zone 'Europe/Madrid', 'aprobada'),
+  (:'entidad', :'p_bea', 'reduccion', timestamp '2029-11-21 00:00' at time zone 'Europe/Madrid', timestamp '2029-11-22 00:00' at time zone 'Europe/Madrid', 'aprobada');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'up', :'med', :'up_gf', :'p_bea', timestamp '2029-11-17 08:00' at time zone 'Europe/Madrid', timestamp '2029-11-18 08:00' at time zone 'Europe/Madrid'),
+  (:'entidad', :'uci', :'med', :'tt_d12', :'p_ana', timestamp '2029-11-14 09:00' at time zone 'Europe/Madrid', timestamp '2029-11-14 21:00' at time zone 'Europe/Madrid');
+insert into public.turnos (entidad_id, nodo_id, estamento_id, tipo_turno_id, persona_id, inicio, fin) values
+  (:'entidad', :'uci', :'med', :'tt_d12', :'p_bea', timestamp '2029-11-19 09:00' at time zone 'Europe/Madrid', timestamp '2029-11-19 21:00' at time zone 'Europe/Madrid')
+  returning id as l_d12 \gset
+select prueba.ok(exists (select 1 from public._evaluar(array[:'l_d12'::uuid]) e where e.clave = 'descanso_tras_turno' and e.minutos_faltantes = 660),
+  'el descanso tras la guardia de fin de semana vale aunque el turno siguiente sea en otra unidad: le faltan 11 h');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'u_jorge')::text, false) \gset x_
+select prueba.ok((select (reduccion, reduccion_usada) = (1, 840) from public.cuenta_mes(:'up', :'med', 2029, 11) where persona_id = :'p_bea'),
+  'de la bolsa de Bea salen el 4 de octubre y el 21 de noviembre: el 2 de octubre ya era su descanso tras la guardia');
+select prueba.ok((select (guardias, otros) = (0, 0) from public.cuenta_mes(:'up', :'med', 2029, 11) where persona_id = :'p_ana'),
+  'y el D12 de Ana en la otra UCI no se cuenta aquí como módulo');
 reset role;
 
 \echo '== 14. Lo personal es personal'

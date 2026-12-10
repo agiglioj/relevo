@@ -81,7 +81,14 @@ export function EditorReglas(p: {
     const { error: err } = await sb.rpc('definir_cobertura', {
       p_nodo: p.nodo,
       p_estamento: p.estamento,
-      p_filas: filas.map((f) => ({ tipo_turno_id: f.tipo, clase: f.clase ?? '', requeridas: f.requeridas, tope: f.tope, reemplaza_tipo_id: f.reemplaza })),
+      p_filas: filas.map((f) => ({
+        tipo_turno_id: f.tipo,
+        clase: f.clase ?? '',
+        requeridas: f.requeridas,
+        tope: f.tope,
+        sin_tope: f.sinTope,
+        reemplaza_tipo_id: f.reemplaza,
+      })),
     });
     setEnviando(false);
     if (err) {

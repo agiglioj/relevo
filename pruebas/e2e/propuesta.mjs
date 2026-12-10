@@ -46,7 +46,7 @@ try {
   await hoja.getByRole('button', { name: /Ponerle a alguien/ }).click();
   await hoja.getByLabel(/Para quién/).selectOption({ label: 'Laura Roig' });
   await hoja.getByRole('button', { name: 'Guardar' }).click();
-  await page.getByText('D12 del lunes 4 de enero: pasa a Laura Roig.').waitFor();
+  await page.getByText('D12 del lunes 4 de enero: pasa a Laura Roig.').first().waitFor();
   await hoja.waitFor({ state: 'detached' });
   await linea(/^Día 12 h del lunes 4 de enero: Roig\. Abrir/).waitFor();
   ok(true, 'un «Sin cubrir» se asigna con un clic');

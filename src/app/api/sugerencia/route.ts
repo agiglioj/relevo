@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { conUnidad, contexto } from '@/lib/datos';
 import { hoy, leerMes, MESES, primerDia } from '@/lib/fechas';
-import { sugerirMes, type DatosSugerencia, type RespuestaSugerencia } from '@/lib/generador';
+import { sugerirMes, type DatosSugerencia, type RespuestaSugerencia, type Sugerencia } from '@/lib/generador';
 import { clienteServidor } from '@/lib/supabase/servidor';
 import type { Json } from '@/lib/supabase/tipos';
 
@@ -38,10 +38,16 @@ export async function POST(request: NextRequest) {
   if (!datos.tipos.some((t) => t.guardia)) {
     return NextResponse.json({ error: 'Esta unidad no tiene turnos de guardia que repartir: su propuesta sale de los fijos y las secuencias.' }, { status: 422 });
   }
-  if (!datos.personas.some((p) => p.guardias_max !== null)) {
+  if (!datos.personas.some((p) => (p.guardias_max ?? 0) > 0)) {
     return NextResponse.json({ error: `Nadie ha pedido guardias para ${nombreMes}. Cada uno deja su mínimo y su máximo en Guardias del mes.` }, { status: 422 });
   }
-  const sugerencia = await sugerirMes(datos, { segundos: 25 });
+  let sugerencia: Sugerencia;
+  try {
+    sugerencia = await sugerirMes(datos, { segundos: 25 });
+  } catch (e) {
+    console.error('sugerirMes', e);
+    return NextResponse.json({ error: 'El generador no terminó la propuesta. Prueba otra vez en un momento.' }, { status: 500 });
+  }
   // HiGHS ocupa el proceso mientras busca: la conexión que quedó abierta con la base puede haberse
   // cerrado entretanto y la petición falla sin llegar. Guardar otra vez deja lo mismo (la propuesta
   // del generador se sustituye entera), así que se reintenta una vez.

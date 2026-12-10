@@ -16,6 +16,7 @@ import { TextArea } from '@/componentes/Field';
 import { ValidarMes } from '@/componentes/Planilla';
 import { claveMes, fechaCorta, MESES } from '@/lib/fechas';
 import type { RespuestaSugerencia } from '@/lib/generador';
+import { pedirJson } from '@/lib/pedir';
 import { type EstadoMes } from '@/lib/planilla';
 import { clienteNavegador } from '@/lib/supabase/navegador';
 import s from '../app.module.css';
@@ -146,17 +147,15 @@ export function Gestion(p: {
     setHecho('');
     setSugerencia(null);
     try {
-      const res = await fetch('/api/sugerencia', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mes: claveMes(p.anio, p.mes) }),
-      });
-      const cuerpo = await res.json();
-      if (!res.ok) throw new Error(cuerpo.error ?? 'No se pudo sugerir la propuesta.');
-      setSugerencia(cuerpo as RespuestaSugerencia);
+      const r = await pedirJson<RespuestaSugerencia>(
+        '/api/sugerencia',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mes: claveMes(p.anio, p.mes) }) },
+        'No se pudo hacer la propuesta.',
+      );
+      setSugerencia(r);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo sugerir la propuesta.');
+      setError(e instanceof Error ? e.message : 'No se pudo hacer la propuesta.');
     } finally {
       setOcupado('');
     }
